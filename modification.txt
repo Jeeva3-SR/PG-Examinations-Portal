@@ -1,0 +1,174 @@
+PG EXAMINATIONS PORTAL - ROOM LAYOUT MODULE MODIFICATIONS
+
+This file documents the files created and modified to enhance the Coordinator -> Room Management module with visual layout designers, central MongoDB storage, templates, undo/redo mechanisms, lock controls, and printing.
+
+================================================================================
+CREATED FILES
+================================================================================
+
+1. backend/models/RoomLayout.js
+   - Implementation: Defines the layout schema for exam rooms.
+   - Fields:
+     - room: Reference to the Room model.
+     - version: Number tracking layout version.
+     - gridRows, gridCols: Grid sizes (default 15x15).
+     - calculatedCapacity: Number of active seats with status "Available".
+     - isCurrent: Boolean flag to identify active layout.
+     - elements: Sub-document array of elements containing id, type (Seat, Wall, etc.), grid coordinates x & y (supporting decimal points), dimensions width & height, custom label, seat status, rotation angle, and locked state.
+
+2. backend/models/RoomLayoutTemplate.js
+   - Implementation: Model for storing custom reusable layout configurations.
+   - Fields: name, elements (identical sub-schema), gridRows, gridCols.
+   - Purpose: Allows coordinators to save designed layout structures and instantly load them in future rooms.
+
+3. frontend/src/pages/coordinator/RoomLayoutPage.jsx
+   - Implementation: Full-page layout planning container.
+   - Purpose: Implements the routing view `/faculty/coordinator/rooms/:roomId/layout`. Fetches single room details, renders breadcrumbs, handles load/error states, and mounts the RoomDesigner.
+
+4. frontend/src/components/RoomDesigner.jsx
+   - Implementation: The core visual designer editor and viewer.
+   - Features:
+     - View Mode (Preview first): Loads active layout, shows calculated capacity, displays print options, and lists version history.
+     - Edit Mode: Enables palette tools (Seat, Wall, etc., Eraser), predefined layout templates (Blank, Classroom, Lab, Seminar Hall, Auditorium), custom templates loading, grid sizing controls, and selected element properties side panels.
+     - Coordinates & Snap System: Renders double-resolution grid tracks to let seats snap to standard grids while structural elements place at decimal increments (0.5 steps) for high layout flexibility.
+     - Undo/Redo: Employs a state stack (history historyIndex) to record changes and revert/forward layouts.
+     - Locking System: Prevents editing or deleting critical structural components when locked.
+     - Print Formatting: Uses optimized @media print styles to generate high-contrast clean room plan printouts/PDFs.
+
+================================================================================
+MODIFIED FILES
+================================================================================
+
+1. backend/models/Room.js
+   - Changes: Extended Room schema by adding two new fields:
+     - building (String, default 'Main Block', trimmed): For building support.
+     - calculatedCapacity (Number, default 0): Derived from active layout seats.
+
+2. backend/routes/roomRoutes.js
+   - Changes: Exposed new endpoints:
+     - GET /templates: Get custom templates
+     - POST /templates: Save a custom template
+     - GET /:id: Get single room details
+     - GET /:id/layout: Get room layout
+     - POST /:id/layout: Save layout as a new version
+     - GET /:id/layout/versions: Get version history
+     - POST /:id/layout/restore/:version: Restore a version
+
+3. backend/controllers/roomController.js
+   - Changes:
+     - Implemented single room fetch getRoom.
+     - Integrated building parameter during Room creation and update.
+     - Integrated cascading delete: Deletes all RoomLayout records linked to a room on room delete.
+     - Coded layout endpoints: version increments, calculatedCapacity derivations, room document calculatedCapacity syncs, and template saves.
+
+4. backend/controllers/seatingArrangementController.js
+   - Changes: Integrated layout-based seat allocation during Excel seating generation:
+     - Checks if a room has an active layout.
+     - If active layout is found, filters elements for 'Available' seats, sorts them by row-then-column, and maps students to the exact visual seat labels (e.g. A1, A2, B1...) instead of sequential numbers.
+     - Ignores non-available seat statuses (Disabled, Reserved, Broken, Blocked).
+     - Falls back to room.capacity and sequential numbering if no layout exists.
+
+5. frontend/src/App.jsx
+   - Changes: Imported RoomLayoutPage and registered the route path:
+     - /faculty/coordinator/rooms/:roomId/layout
+
+6. frontend/src/pages/coordinator/RoomManagement.jsx
+   - Changes:
+     - Added "Building" text input in Room creation form and "Building" table column.
+     - Replaced the single "Capacity" column with physical capacity and layout calculated capacity columns side-by-side.
+     - Added a "Layout" action button next to Edit and Delete which navigates to the layout page.
+
+================================================================================
+ROOM LAYOUT DESIGNER REDESIGN (Excel-Inspired)
+================================================================================
+
+Goal: Replaced the dark-themed CAD-style grid editor with a clean, white-themed,
+Excel-inspired room planning interface combining Excel + Draw.io + Classroom
+seating planner paradigms.
+
+--- MODIFIED FILES ---
+
+1. frontend/src/components/RoomDesigner.jsx
+   - Complete rewrite of the Room Layout Designer component.
+   - Visual Style:
+     - White background, light gray borders, clean card-based UI.
+     - No dark theme or CAD/engineering appearance.
+     - Printable layout with @media print optimizations.
+   - Excel-Like Canvas:
+     - HTML <table> based grid with row labels (A, B, C...) on left and column labels (1, 2, 3...) on top.
+     - Labels displayed outside the room boundary, similar to Excel headers.
+     - Labels are editable inline (click to edit in edit mode).
+     - Sticky row/column headers during scroll.
+   - Configurable Row/Column Labels:
+     - Setup modal to configure: Number of rows, Number of columns, Starting row label, Starting column label.
+     - Auto-generate labels with fill series support: A→B→C, Front-1→Front-2→Front-3, Block-A→Block-B→Block-C.
+   - Supported Objects:
+     - Chair / Seat: Single cell square, capacity = 1.
+     - Bench: Collection of seat squares (1-4 seats per bench). User selects "Seats Per Bench" in toolbar. Renders as individual seat cells linked by benchId. Capacity = seat count.
+     - Wall: Solid dark rectangle, drawn by click-drag. Resizable via property panel.
+     - Partition: Striped rectangle with 45° hash pattern, drawn by click-drag. Resizable via property panel.
+   - Drawing Behavior:
+     - Walls/Partitions: Click-start cell → Drag → Release to create. Supports horizontal and vertical drawing. Live preview rectangle shown during drag.
+     - Seats/Benches: Single click to place at cell position.
+   - Selection Behavior:
+     - Click seat → highlights cell with ring indicator.
+     - Shows "Selected Cell: B4" in lightweight info bar below canvas.
+     - No modal or popup. Sidebar property panel shows details.
+   - Right-Click Context Menu:
+     - Insert Seat, Delete, Copy, Paste, Duplicate.
+     - Bench-aware: deleting a bench seat removes the entire bench group.
+   - Object Editing:
+     - Move objects via property panel position controls.
+     - Resize walls/partitions via width/height controls.
+     - Delete objects via property panel or context menu.
+     - Duplicate via context menu.
+     - Resize handles (●) shown on selected walls/partitions.
+   - Zoom Controls:
+     - ZoomIn (+) and ZoomOut (-) buttons with percentage display.
+     - Reset zoom button.
+     - Ctrl+Scroll wheel zoom support on canvas.
+   - Undo/Redo:
+     - Full history stack with 50-state limit.
+     - Ctrl+Z / Ctrl+Y keyboard shortcuts.
+     - Toolbar undo/redo buttons.
+   - Templates:
+     - Predefined: Blank, Classroom, Lab, Bench Layout.
+     - Custom: Save current layout as reusable template. Load from saved custom templates.
+   - Version History:
+     - View mode shows all saved layout versions.
+     - Preview any historical version (read-only).
+     - Restore historical version to active.
+   - Capacity Calculation:
+     - Auto-calculated: Chair = 1, Bench seat = 1 each.
+     - Displayed dynamically in toolbar. Updates on every element change.
+     - Warning shown if layout capacity exceeds physical room capacity.
+   - Future Compatibility:
+     - Each bench element stores seatsPerBench and benchId metadata.
+     - Benches are NOT flattened — system knows exact seat count per bench.
+   - Keyboard Shortcuts:
+     - Ctrl+Z: Undo, Ctrl+Y: Redo, Delete: Remove selected element.
+
+2. frontend/src/pages/coordinator/RoomLayoutPage.jsx
+   - Changed page background from bg-slate-50 to bg-white to match new white-themed design.
+
+3. backend/models/RoomLayout.js
+   - Added 'Bench' to elements type enum.
+   - Added seatsPerBench (Number, default 1): Tracks how many seats a bench represents.
+   - Added benchId (String): Groups seat squares belonging to the same bench.
+   - Added rowLabels (Array of Strings): Custom row labels.
+   - Added colLabels (Array of Strings): Custom column labels.
+   - Added startRowLabel (String, default 'A'): Starting row label for fill series.
+   - Added startColLabel (String, default '1'): Starting column label for fill series.
+
+4. backend/models/RoomLayoutTemplate.js
+   - Mirrored all schema changes from RoomLayout.js for consistency:
+     - Bench type enum, seatsPerBench, benchId, rowLabels, colLabels, startRowLabel, startColLabel.
+
+5. backend/controllers/roomController.js
+   - Updated saveRoomLayout to accept and store rowLabels, colLabels, startRowLabel, startColLabel.
+   - Updated saveTemplate to accept and store label fields.
+   - Updated calculatedCapacity derivation to include Bench type elements alongside Seat.
+
+6. backend/controllers/seatingArrangementController.js
+   - Updated available seats filter to include both 'Seat' and 'Bench' type elements.
+   - Bench elements are now included in seat allocation during Excel seating generation.

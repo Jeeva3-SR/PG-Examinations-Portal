@@ -1,6 +1,8 @@
 const Session = require('../models/Session');
 const Room = require('../models/Room');
 const SeatingArrangement = require('../models/SeatingArrangement');
+const RoomLayout = require('../models/RoomLayout');
+
 
 exports.getRooms = async (req, res) => {
   try {
@@ -86,8 +88,24 @@ exports.generateFromExcel = async (req, res) => {
     let arrangements = [];
     for (const room of rooms) {
       let roomStudents = [];
-      for (let i = 0; i < room.capacity && studentIdx < allStudents.length; i++) {
-        roomStudents.push({ ...allStudents[studentIdx], seatNo: i + 1 });
+      
+      // Look up layout for the room to assign actual seat numbers
+      const roomDoc = await Room.findOne({ roomNumber: room.name });
+      let availableSeats = [];
+      if (roomDoc) {
+        const layout = await RoomLayout.findOne({ room: roomDoc._id, isCurrent: true });
+        if (layout && layout.elements && layout.elements.length > 0) {
+          availableSeats = layout.elements
+            .filter(el => (el.type === 'Seat' || el.type === 'Bench') && el.status === 'Available')
+            .sort((a, b) => (a.y !== b.y ? a.y - b.y : a.x - b.x));
+        }
+      }
+
+      const maxCapacity = availableSeats.length > 0 ? availableSeats.length : room.capacity;
+
+      for (let i = 0; i < maxCapacity && studentIdx < allStudents.length; i++) {
+        const seatNo = availableSeats.length > 0 ? availableSeats[i].label : String(i + 1);
+        roomStudents.push({ ...allStudents[studentIdx], seatNo });
         studentIdx++;
       }
       if (roomStudents.length > 0) {

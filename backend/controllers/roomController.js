@@ -1,4 +1,6 @@
 const Room = require('../models/Room');
+const RoomLayout = require('../models/RoomLayout');
+const RoomLayoutTemplate = require('../models/RoomLayoutTemplate');
 
 exports.getAllRooms = async (req, res) => {
   try {
@@ -9,13 +11,23 @@ exports.getAllRooms = async (req, res) => {
   }
 };
 
+exports.getRoom = async (req, res) => {
+  try {
+    const room = await Room.findById(req.params.id);
+    if (!room) return res.status(404).json({ message: 'Room not found' });
+    res.json(room);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
 exports.addRoom = async (req, res) => {
   try {
-    const { roomNumber, capacity, floor } = req.body;
+    const { roomNumber, capacity, floor, building } = req.body;
     if (!roomNumber || !capacity || !floor) {
       return res.status(400).json({ message: 'roomNumber, capacity, and floor are required' });
     }
-    const room = new Room({ roomNumber, capacity, floor });
+    const room = new Room({ roomNumber, capacity, floor, building: building || 'Main Block', calculatedCapacity: 0 });
     const saved = await room.save();
     res.status(201).json(saved);
   } catch (error) {
@@ -26,9 +38,9 @@ exports.addRoom = async (req, res) => {
 
 exports.updateRoom = async (req, res) => {
   try {
-    const { roomNumber, capacity, floor } = req.body;
+    const { roomNumber, capacity, floor, building } = req.body;
     const updated = await Room.findByIdAndUpdate(
-      req.params.id, { roomNumber, capacity, floor }, { new: true, runValidators: true }
+      req.params.id, { roomNumber, capacity, floor, building: building || 'Main Block' }, { new: true, runValidators: true }
     );
     if (!updated) return res.status(404).json({ message: 'Room not found' });
     res.json(updated);
@@ -42,8 +54,164 @@ exports.deleteRoom = async (req, res) => {
   try {
     const deleted = await Room.findByIdAndDelete(req.params.id);
     if (!deleted) return res.status(404).json({ message: 'Room not found' });
-    res.json({ message: 'Room deleted' });
+    
+    // Cascading delete: Remove all layout versions associated with this room
+    await RoomLayout.deleteMany({ room: req.params.id });
+    
+    res.json({ message: 'Room and its layouts deleted' });
   } catch (error) {
     res.status(500).json({ message: error.message });
+  }
+};
+
+// Layout APIs
+
+// Get current active layout for a room
+exports.getRoomLayout = async (req, res) => {
+  try {
+    const layout = await RoomLayout.findOne({ room: req.params.id, isCurrent: true });
+    if (!layout) {
+      return res.status(404).json({ message: 'No layout has been created for this room.' });
+    }
+    res.json(layout);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+// Save a new layout version (and update Room's calculated capacity)
+exports.saveRoomLayout = async (req, res) => {
+  try {
+    const { elements, gridRows, gridCols, rowLabels, colLabels, startRowLabel, startColLabel } = req.body;
+    const roomId = req.params.id;
+
+    const room = await Room.findById(roomId);
+    if (!room) {
+      return res.status(404).json({ message: 'Room not found' });
+    }
+
+    // Calculate calculatedCapacity from seats/benches with status 'Available'
+    const calculatedCapacity = elements.filter(
+      el => (el.type === 'Seat' || el.type === 'Bench') && el.status === 'Available'
+    ).length;
+
+    // Get latest version number
+    const latestLayout = await RoomLayout.findOne({ room: roomId }).sort({ version: -1 });
+    const nextVersion = latestLayout ? latestLayout.version + 1 : 1;
+
+    // Mark all other layout versions for this room as not current
+    await RoomLayout.updateMany({ room: roomId }, { isCurrent: false });
+
+    // Create the new layout version
+    const newLayout = new RoomLayout({
+      room: roomId,
+      version: nextVersion,
+      elements,
+      gridRows: gridRows || 15,
+      gridCols: gridCols || 15,
+      calculatedCapacity,
+      isCurrent: true,
+      rowLabels: rowLabels || [],
+      colLabels: colLabels || [],
+      startRowLabel: startRowLabel || 'A',
+      startColLabel: startColLabel || '1'
+    });
+
+    const savedLayout = await newLayout.save();
+
+    // Update corresponding room capacity information
+    room.calculatedCapacity = calculatedCapacity;
+    await room.save();
+
+    res.status(201).json(savedLayout);
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+};
+
+// Get layout version history
+exports.getRoomLayoutVersions = async (req, res) => {
+  try {
+    const versions = await RoomLayout.find({ room: req.params.id }).sort({ version: -1 });
+    res.json(versions);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+// Restore a layout version
+exports.restoreRoomLayoutVersion = async (req, res) => {
+  try {
+    const roomId = req.params.id;
+    const version = parseInt(req.params.version);
+
+    const layout = await RoomLayout.findOne({ room: roomId, version });
+    if (!layout) {
+      return res.status(404).json({ message: 'Layout version not found' });
+    }
+
+    // Mark all versions as not current
+    await RoomLayout.updateMany({ room: roomId }, { isCurrent: false });
+
+    // Set restored version to current
+    layout.isCurrent = true;
+    const savedLayout = await layout.save();
+
+    // Update room calculated capacity
+    await Room.findByIdAndUpdate(roomId, { calculatedCapacity: layout.calculatedCapacity });
+
+    res.json(savedLayout);
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+};
+
+// Get all reusable layout templates
+exports.getTemplates = async (req, res) => {
+  try {
+    const templates = await RoomLayoutTemplate.find().sort({ name: 1 });
+    res.json(templates);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+// Save layout elements as a reusable template
+exports.saveTemplate = async (req, res) => {
+  try {
+    const { name, elements, gridRows, gridCols, rowLabels, colLabels, startRowLabel, startColLabel } = req.body;
+    if (!name) {
+      return res.status(400).json({ message: 'Template name is required' });
+    }
+
+    // Overwrite if it exists, otherwise create new
+    let template = await RoomLayoutTemplate.findOne({ name });
+    if (template) {
+      template.elements = elements;
+      template.gridRows = gridRows || 15;
+      template.gridCols = gridCols || 15;
+      template.rowLabels = rowLabels || [];
+      template.colLabels = colLabels || [];
+      template.startRowLabel = startRowLabel || 'A';
+      template.startColLabel = startColLabel || '1';
+      await template.save();
+      return res.json(template);
+    }
+
+    const newTemplate = new RoomLayoutTemplate({
+      name,
+      elements,
+      gridRows: gridRows || 15,
+      gridCols: gridCols || 15,
+      rowLabels: rowLabels || [],
+      colLabels: colLabels || [],
+      startRowLabel: startRowLabel || 'A',
+      startColLabel: startColLabel || '1'
+    });
+
+    const savedTemplate = await newTemplate.save();
+    res.status(201).json(savedTemplate);
+  } catch (error) {
+    res.status(400).json({ message: error.message });
   }
 };

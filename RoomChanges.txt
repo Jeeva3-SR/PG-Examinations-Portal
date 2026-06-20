@@ -1,0 +1,410 @@
+ Room Layout Designer Redesign Requirements
+
+Goal
+
+Completely redesign the Room Layout Designer.
+
+The current implementation feels like a CAD editor with a dark grid and technical layout controls. Replace it with a clean, white-themed, Excel-inspired room planning interface that feels like a combination of:
+
+* Microsoft Excel
+* Draw.io
+* Classroom seating planner
+
+The interface should be intuitive enough that a coordinator can visually design a room without technical knowledge.
+
+---
+
+# Core Design Principles
+
+## Visual Style
+
+* White background
+* Light gray borders
+* Clean card-based UI
+* Printable layout
+* Minimal toolbar
+* No dark theme
+* No engineering/CAD appearance
+* No gaming-map editor appearance
+
+The final layout should feel like editing an Excel sheet with room objects drawn on top.
+
+---
+
+# Canvas Layout
+
+Display room details at the top:
+
+Room Name: CAD Lab
+Capacity: Auto Calculated
+
+Below that, display a large editable canvas.
+
+The canvas should behave like an Excel worksheet.
+
+Example:
+
+```
+    1      2      3      4      5
+```
+
+A
+
+B
+
+C
+
+D
+
+E
+
+Row labels must appear on the left side.
+
+Column labels must appear on the top.
+
+Labels should be outside the room boundary, similar to Excel.
+
+---
+
+# Row and Column Labels
+
+When a layout is first created:
+
+User provides:
+
+* Number of rows
+* Number of columns
+* Starting row label
+* Starting column label
+
+Example:
+
+Rows: 10
+Columns: 8
+Start Row: A
+Start Column: 1
+
+Auto-generate labels:
+
+Rows:
+A
+B
+C
+D
+...
+
+Columns:
+1
+2
+3
+4
+...
+
+The labels must be editable.
+
+Users should be able to use Excel-like fill series.
+
+Example:
+
+Front-1
+Front-2
+Front-3
+Front-4
+
+or
+
+Block-A
+Block-B
+Block-C
+
+---
+
+# Supported Objects
+
+## Chair / Drawing Table
+
+Represent using a single square.
+
+Visual:
+
+□
+
+Capacity Contribution:
+1
+
+---
+
+## Bench
+
+A bench is NOT a single object.
+
+A bench is a collection of seat squares.
+
+Examples:
+
+1 Seater Bench
+
+□
+
+2 Seater Bench
+
+□ □
+
+3 Seater Bench
+
+□ □ □
+
+4 Seater Bench
+
+□ □ □ □
+
+When creating a bench, ask:
+
+Seats Per Bench:
+1
+2
+3
+4
+
+The bench must render as individual seat squares.
+
+Capacity is calculated using seat count.
+
+Example:
+
+20 benches × 3 seats = 60 capacity
+
+---
+
+## Partition
+
+Represent using a striped rectangle.
+
+Visual:
+
+▒▒▒▒▒▒▒▒▒▒▒▒▒▒
+
+Resizable.
+
+Can be drawn horizontally or vertically.
+
+---
+
+## Wall
+
+Represent using a solid filled rectangle.
+
+Visual:
+
+██████████████
+
+Resizable.
+
+Can be drawn horizontally or vertically.
+
+---
+
+# Drawing Behavior
+
+Objects should be placed directly on the Excel-like grid.
+
+Example:
+
+Click Start Cell
+↓
+Drag
+↓
+Release
+
+Object is created.
+
+This applies to:
+
+* Walls
+* Partitions
+
+Horizontal and vertical drawing must both be supported.
+
+Example:
+
+Horizontal Wall
+
+████████████
+
+Vertical Wall
+
+█
+█
+█
+█
+█
+
+Horizontal Partition
+
+▒▒▒▒▒▒▒▒▒▒▒
+
+Vertical Partition
+
+▒
+▒
+▒
+▒
+▒
+
+---
+
+# Selection Behavior
+
+When a seat is clicked:
+
+Highlight the selected seat.
+
+Show:
+
+Selected Cell: B4
+
+No large modal.
+
+No intrusive popup.
+
+Just a lightweight property panel.
+
+---
+
+# Excel-Like Editing
+
+Right-click context menu should support:
+
+* Insert Seat
+* Delete Seat
+* Copy
+* Paste
+* Merge
+* Unmerge
+
+Example:
+
+Before:
+
+□ □ □
+
+Insert Seat
+
+After:
+
+□ □ □ □
+
+Delete Seat
+
+After:
+
+□ □
+
+The behavior should resemble Excel cell insertion.
+
+---
+
+# Object Editing
+
+Every object must remain editable.
+
+Users should be able to:
+
+* Move objects
+* Resize objects
+* Extend objects
+* Delete objects
+* Duplicate objects
+
+Objects should display resize handles when selected.
+
+Example:
+
+●████████●
+
+or
+
+●
+█
+█
+█
+●
+
+---
+
+# Zoom Controls
+
+Provide zoom controls:
+
+🔍+
+🔍-
+
+or
+
+* / -
+
+This is separate from object resizing.
+
+---
+
+# Spacing Rules
+
+Benches must automatically maintain spacing.
+
+Example:
+
+□ □ □      □ □ □      □ □ □
+
+□ □ □      □ □ □      □ □ □
+
+The spacing should resemble a real classroom.
+
+Avoid tightly packed seating.
+
+The final layout should visually match how rooms are arranged in reality.
+
+---
+
+# Capacity Calculation
+
+Capacity must be calculated automatically.
+
+Rules:
+
+Chair = 1
+
+Bench Capacity = Number of Seat Squares
+
+Example:
+
+3-seat Bench = 3 Capacity
+
+Do not require manual capacity entry.
+
+Display:
+
+Capacity: 48
+
+and update it dynamically.
+
+---
+
+# Future Compatibility
+
+Store metadata for each seating structure.
+
+Example:
+
+Bench A:
+Seats Per Bench = 3
+
+Bench B:
+Seats Per Bench = 2
+
+This information will later be used by the Seating Arrangement Module to automatically assign students.
+
+Therefore, do not flatten benches into simple rectangles.
+
+The system must know the actual seat count represented by each bench.
+
+
