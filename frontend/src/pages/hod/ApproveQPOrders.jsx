@@ -66,11 +66,11 @@ const generatePdfBlobUrl = (order) => {
     startY: doc.lastAutoTable.finalY + 5,
     theme: 'grid',
     styles: { lineColor: [0,0,0], lineWidth: 0.1, font: 'times' },
-    head: [['Sl.No', 'Subject Code and Subject Title', type.toLowerCase() === 'regular' ? 'Last Date to submit the Question Paper' : 'Total copies / Last Submission Date']],
+    head: [['Sl.No', 'Subject Code and Subject Title', (type.toLowerCase() === 'regular' || type.toLowerCase() === 'supplementary') ? 'Last Date to submit the Question Paper' : 'Total copies / Last Submission Date']],
     body: [[
       '1.',
       `${courseCode} - ${courseName}`,
-      type.toLowerCase() === 'regular'
+      (type.toLowerCase() === 'regular' || type.toLowerCase() === 'supplementary')
         ? new Date(lastDateToSubmit).toLocaleDateString('en-GB').replace(/\//g, '.')
         : `50 Copies / ${new Date(lastDateToSubmit).toLocaleDateString('en-GB').replace(/\//g, '.')}`
     ]],
@@ -228,7 +228,9 @@ const ApproveQPOrders = () => {
                         <span className={`text-[10px] font-mono font-black tracking-wider px-2 py-0.5 rounded-full border ${
                           order.type === 'regular' 
                             ? 'bg-blue-50 text-blue-700 border-blue-100' 
-                            : 'bg-purple-50 text-purple-700 border-purple-100'
+                            : order.type === 'supplementary'
+                              ? 'bg-indigo-50 text-indigo-700 border-indigo-100'
+                              : 'bg-purple-50 text-purple-700 border-purple-100'
                         }`}>
                           {order.type ? order.type.toUpperCase() : 'REGULAR'}
                         </span>

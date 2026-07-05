@@ -97,7 +97,9 @@ const QPOrders = () => {
                       <span className={`text-[10px] font-mono font-black tracking-wider px-2.5 py-0.5 rounded-full border ${
                         order.type?.toLowerCase() === 'regular' 
                           ? 'bg-blue-50 text-blue-700 border-blue-100' 
-                          : 'bg-purple-50 text-purple-700 border-purple-100'
+                          : order.type?.toLowerCase() === 'supplementary'
+                            ? 'bg-indigo-50 text-indigo-700 border-indigo-100'
+                            : 'bg-purple-50 text-purple-700 border-purple-100'
                       }`}>
                         {order.type ? order.type.toUpperCase() : 'REGULAR'}
                       </span>

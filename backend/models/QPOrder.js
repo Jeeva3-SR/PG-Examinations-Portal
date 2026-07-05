@@ -23,7 +23,7 @@ const qpOrderSchema = new mongoose.Schema({
   },
   type: {
     type: String,
-    enum: ['regular', 'arrear'],
+    enum: ['regular', 'arrear', 'supplementary'],
     required: true
   },
   regulation: {

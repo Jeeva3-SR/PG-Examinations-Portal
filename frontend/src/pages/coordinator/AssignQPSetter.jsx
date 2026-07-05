@@ -182,11 +182,11 @@ const AssignQPSetter = () => {
       startY: doc.lastAutoTable.finalY + 5,
       theme: 'grid',
       styles: { lineColor: [0,0,0], lineWidth: 0.1, font: 'times' },
-      head: [['Sl.No', 'Subject Code and Subject Title', type.toLowerCase() === 'regular' ? 'Last Date to submit the Question Paper' : 'Total copies / Last Submission Date']],
+      head: [['Sl.No', 'Subject Code and Subject Title', (type.toLowerCase() === 'regular' || type.toLowerCase() === 'supplementary') ? 'Last Date to submit the Question Paper' : 'Total copies / Last Submission Date']],
       body: [[
         '1.',
         `${courseCode} - ${courseName}`,
-        type.toLowerCase() === 'regular'
+        (type.toLowerCase() === 'regular' || type.toLowerCase() === 'supplementary')
           ? new Date(lastDateToSubmit).toLocaleDateString('en-GB').replace(/\//g, '.')
           : `50 Copies / ${new Date(lastDateToSubmit).toLocaleDateString('en-GB').replace(/\//g, '.')}`
       ]],
@@ -337,9 +337,9 @@ const AssignQPSetter = () => {
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-left table-fixed">
                     <colgroup>
-                      <col style={{ width: '42%' }} />
-                      <col style={{ width: '28%' }} />
-                      <col style={{ width: '30%' }} />
+                      <col style={{ width: '38%' }} />
+                      <col style={{ width: '24%' }} />
+                      <col style={{ width: '38%' }} />
                     </colgroup>
                     <thead>
                       <tr className="bg-slate-50 border-b border-slate-200/60">
@@ -374,8 +374,8 @@ const AssignQPSetter = () => {
                                 <span className="font-semibold text-slate-700 truncate">{row.facultyName}</span>
                               </div>
                             </td>
-                            <td className="px-6 py-4 whitespace-nowrap text-center">
-                              <div className="flex items-center justify-center gap-2">
+                            <td className="px-6 py-4 text-center">
+                              <div className="flex items-center justify-center gap-2 flex-wrap">
                                 {qpOrder && qpOrder.type ? (
                                   <span className="text-[10px] font-mono font-black tracking-wider px-2.5 py-1 rounded-lg border bg-slate-50 text-slate-600 border-slate-200 uppercase">
                                     letter Generated
@@ -389,16 +389,23 @@ const AssignQPSetter = () => {
                                     <button
                                       onClick={() => handleGenerateOrder('regular', idx)}
                                       disabled={generatingRow === idx}
-                                      className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white font-bold hover:bg-emerald-700 text-[11px] transition shadow-xs shadow-emerald-600/10"
+                                      className="px-2 py-1.5 rounded-lg bg-emerald-600 text-white font-bold hover:bg-emerald-700 text-[10px] transition shadow-xs shadow-emerald-600/10"
                                     >
-                                      Generate Regular
+                                      Regular
+                                    </button>
+                                    <button
+                                      onClick={() => handleGenerateOrder('supplementary', idx)}
+                                      disabled={generatingRow === idx}
+                                      className="px-2 py-1.5 rounded-lg bg-blue-600 text-white font-bold hover:bg-blue-700 text-[10px] transition shadow-xs shadow-blue-600/10"
+                                    >
+                                      Supplementary
                                     </button>
                                     <button
                                       onClick={() => handleGenerateOrder('arrear', idx)}
                                       disabled={generatingRow === idx}
-                                      className="px-2.5 py-1.5 rounded-lg bg-amber-500 text-white font-bold hover:bg-amber-600 text-[11px] transition shadow-xs shadow-amber-500/10"
+                                      className="px-2 py-1.5 rounded-lg bg-amber-500 text-white font-bold hover:bg-amber-600 text-[10px] transition shadow-xs shadow-amber-500/10"
                                     >
-                                      Generate Arrear
+                                      Arrear
                                     </button>
                                   </>
                                 )}

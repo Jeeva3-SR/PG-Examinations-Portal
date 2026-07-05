@@ -4,10 +4,10 @@ import { LazyMotion, domAnimation } from 'framer-motion';
 import useAuthStore from './store/useAuthStore';
 
 // Admin Imports
-import AdminDashboard from './pages/admin/Dashboard.jsx';
-import UserAssignments from './pages/admin/UserAssignments'; 
+import AdminDashboard from './pages/admin/dashboard.jsx';
+import UserAssignments from './pages/admin/UserAssignments';
 import RoleHistory from './pages/admin/RoleHistory.jsx';
- // New structural import for admin user management
+// New structural import for admin user management
 
 // Coordinator Feature Imports
 import Dashboard from './pages/coordinator/Dashboard';
@@ -44,13 +44,13 @@ import UpdateProfile from './pages/faculty/UpdateProfile';
 
 // Layout Templates
 import FacultyLayout from './components/layouts/Faculty';
-import AdminLayout from './components/layouts/admin'; 
+import AdminLayout from './components/layouts/admin';
 
 // Shared Components
 import SettlementAllPages from './pages/settlement/SettlementAllPages';
 import AboutPage from './pages/AboutPage';
 import UserManual from './components/UserManual';
-import UnifiedLogin from './pages/Login'; 
+import UnifiedLogin from './pages/Login';
 import NotFound from './pages/NotFound';
 import ForgotPassword from './pages/ForgotPassword';
 import ResetPasswordForm from './pages/ResetPasswordForm';
@@ -65,9 +65,9 @@ const AppContent = () => {
   const hydrate = useAuthStore((s) => s.hydrate);
 
   useEffect(() => { hydrate(); }, [hydrate]);
-  
-  const isFullWidthPage = 
-    publicRoutes.includes(location.pathname) || 
+
+  const isFullWidthPage =
+    publicRoutes.includes(location.pathname) ||
     location.pathname === '/faculty/register' ||
     location.pathname.startsWith('/reset-password/');
 
@@ -82,7 +82,7 @@ const AppContent = () => {
           <Route path="/about" element={<AboutPage />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password/:token" element={<ResetPasswordForm />} />
-          
+
           {/* Admin Paradigm */}
           <Route element={<ProtectedRoute allowedRoles={['Admin']} />}>
             <Route path="/admin/*" element={<AdminLayout />}>
