@@ -4,8 +4,9 @@ import { LazyMotion, domAnimation } from 'framer-motion';
 import useAuthStore from './store/useAuthStore';
 
 // Admin Imports
-import AdminDashboard from './pages/admin/dashboard';
+import AdminDashboard from './pages/admin/Dashboard.jsx';
 import UserAssignments from './pages/admin/UserAssignments'; 
+import RoleHistory from './pages/admin/RoleHistory.jsx';
  // New structural import for admin user management
 
 // Coordinator Feature Imports
@@ -89,6 +90,7 @@ const AppContent = () => {
               <Route path="dashboard" element={<AdminDashboard />} />
               <Route path="users" element={<UserManagement />} />
               <Route path="assignments" element={<UserAssignments />} />
+              <Route path="role-history" element={<RoleHistory />} />
             </Route>
           </Route>
 

@@ -16,6 +16,7 @@ const adminLinks = [
   { label: "Admin Dashboard", path: "/admin", icon: LayoutDashboard },
   { label: "User Management", path: "/admin/users", icon: Users },
   { label: "User Assignments", path: "/admin/assignments", icon: ShieldCheck },
+  { label: "Role History", path: "/admin/role-history", icon: User }
 ];
 
 const AdminLayout = () => {

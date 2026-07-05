@@ -30,7 +30,7 @@ app.use('/api/qporders', require('./routes/qpOrderRoutes'));
 app.use('/api/evaluation-letter', require('./routes/evaluationLetterRoutes'));
 app.use('/api/seating-arrangement', require('./routes/seatingArrangementRoutes'));
 app.use('/api/letters', require('./routes/letterRoutes'));
-app.use('/api/coordinator', require('./routes/coordinatorRoutes'));
+app.use('/api/role-history', require('./routes/roleHistoryRoutes'));
 app.use('/api/users', require('./routes/usersRoutes'));
 app.use('/api/bank-accounts', require('./routes/bankAccountRoutes'));
 app.use('/api/subject-assignments', require('./routes/subjectAssignmentRoutes'));

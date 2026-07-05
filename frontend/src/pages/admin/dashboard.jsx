@@ -7,7 +7,8 @@ import {
   ShieldAlert, 
   ArrowRight, 
   ShieldCheck, 
-  Users
+  Users,
+  History
 } from 'lucide-react';
 
 const AdminDashboard = () => {
@@ -99,7 +100,7 @@ const AdminDashboard = () => {
       <div className="space-y-4">
         <h2 className="text-xs font-black uppercase tracking-widest text-slate-400">System Action Matrix</h2>
         
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {/* User Management Hub Card Option */}
           <div className="bg-white border border-slate-100 p-6 rounded-2xl shadow-sm flex flex-col justify-between items-start group hover:border-slate-200 transition-all">
             <div className="space-y-4 w-full">
@@ -143,6 +144,29 @@ const AdminDashboard = () => {
               <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
             </button>
           </div>
+
+          {/* Role Assignment History Card */}
+          <div className="bg-white border border-slate-100 p-6 rounded-2xl shadow-sm flex flex-col justify-between items-start group hover:border-slate-200 transition-all">
+            <div className="space-y-4 w-full">
+              <div className="w-10 h-10 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-center">
+                <History className="w-4 h-4 text-emerald-600" />
+              </div>
+              <div>
+                <h3 className="text-sm font-black text-slate-800 uppercase tracking-wide">Role Assignment History</h3>
+                <p className="text-[11px] text-slate-500 font-medium mt-1 leading-relaxed">
+                  Audit and track historical management timelines, including structural role assignments, tenures, and systematic revokes.
+                </p>
+              </div>
+            </div>
+            <button 
+              onClick={() => navigate('/admin/role-history')}
+              className="mt-6 inline-flex items-center space-x-1.5 text-[10px] font-black uppercase tracking-wider text-emerald-600 hover:text-emerald-700 transition-colors"
+            >
+              <span>View Audit Logs</span>
+              <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+            </button>
+          </div>
+
         </div>
       </div>
 
