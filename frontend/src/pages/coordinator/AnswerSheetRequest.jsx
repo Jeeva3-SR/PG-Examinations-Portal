@@ -74,16 +74,16 @@ const AnswerSheetRequest = () => {
     const generatePDF = async () => {
         setLoading(true);
         try {
-            // Fetch the latest session to determine the exam month
-            const sessionRes = await api.get('/api/sessions');
-            const sessions = sessionRes.data;
+            // Fetch the latest exam to determine the exam month
+            const examRes = await api.get('/api/exams');
+            const exams = examRes.data;
             let examMonth = '';
-            if (sessions && sessions.length > 0) {
-                // Find the latest session by date
-                const latestSession = sessions.reduce((latest, curr) => {
+            if (exams && exams.length > 0) {
+                // Find the latest exam by date
+                const latestExam = exams.reduce((latest, curr) => {
                     return new Date(curr.date) > new Date(latest.date) ? curr : latest;
-                }, sessions[0]);
-                const examDate = new Date(latestSession.date);
+                }, exams[0]);
+                const examDate = new Date(latestExam.date);
                 examMonth = examDate.toLocaleString('default', { month: 'long' }).toUpperCase() + ' ' + examDate.getFullYear();
             }
 

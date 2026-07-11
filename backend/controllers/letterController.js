@@ -1,5 +1,5 @@
 const StudentInput = require('../models/StudentInput');
-const Session = require('../models/Session');
+const Exam = require('../models/Exam');
 const AdvanceClaim = require('../models/AdvanceClaim');
 const ForwardedAdvanceRequisitionLetter = require('../models/ForwardedAdvanceRequisitionLetter');
 const moment = require('moment');
@@ -17,8 +17,8 @@ exports.getAdvanceClaim = async (req, res) => {
     const totalRegistered = otherExpensesData.length > 0 ? otherExpensesData[0].totalRegistered : 0;
     const otherExpensesAmount = totalRegistered * 4;
 
-    const sessionCount = await Session.countDocuments();
-    const miscExpensesAmount = sessionCount * 250;
+    const examCount = await Exam.countDocuments();
+    const miscExpensesAmount = examCount * 250;
 
     const thesisVivaData = await StudentInput.aggregate([
       { $group: { _id: null, totalCandidates: { $sum: '$totalCEG' } } },
@@ -39,7 +39,7 @@ exports.getAdvanceClaim = async (req, res) => {
 
     res.json({
       date: moment().format('DD.MM.YYYY'),
-      totalRegistered, otherExpensesAmount, sessionCount, miscExpensesAmount,
+      totalRegistered, otherExpensesAmount, sessionCount: examCount, examCount, miscExpensesAmount,
       thesisVivaCandidates, thesisVivaAmount, taDaSessions, taDaAmount, totalAmount,
     });
   } catch (error) {

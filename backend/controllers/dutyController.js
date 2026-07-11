@@ -1,6 +1,6 @@
 const Duty = require('../models/Duty');
 const Seating = require('../models/Seating');
-const Session = require('../models/Session');
+const Exam = require('../models/Exam');
 const SeatingArrangement = require('../models/SeatingArrangement');
 const Room = require('../models/Room');
 const CompletedDuty = require('../models/CompletedDuty');
@@ -66,10 +66,10 @@ exports.getByRange = async (req, res) => {
 
 exports.generate = async (req, res) => {
   try {
-    const sessionDoc = await Session.findById(req.params.sessionId);
-    if (!sessionDoc) return res.status(404).json({ message: 'Session not found' });
+    const examDoc = await Exam.findById(req.params.examId);
+    if (!examDoc) return res.status(404).json({ message: 'Exam not found' });
 
-    const seatingArrangements = await SeatingArrangement.find({ date: sessionDoc.date, session: sessionDoc.session });
+    const seatingArrangements = await SeatingArrangement.find({ date: examDoc.date, session: examDoc.session });
     const allFaculty = await Faculty.find();
 
     function shuffle(array) {
@@ -120,8 +120,8 @@ exports.generate = async (req, res) => {
             facultyId: handlingFaculty.facultyId,
             facultyName: handlingFaculty.name,
             room: room.roomNumber,
-            date: sessionDoc.date.toISOString().split('T')[0],
-            session: sessionDoc.session
+            date: examDoc.date.toISOString().split('T')[0],
+            session: examDoc.session
           }));
           assignedFacultyIds.add(handlingFaculty.facultyId);
           assignedCount++;
@@ -139,8 +139,8 @@ exports.generate = async (req, res) => {
             facultyId: assignedFaculty.facultyId,
             facultyName: assignedFaculty.name,
             room: room.roomNumber,
-            date: sessionDoc.date.toISOString().split('T')[0],
-            session: sessionDoc.session
+            date: examDoc.date.toISOString().split('T')[0],
+            session: examDoc.session
           }));
           assignedFacultyIds.add(assignedFaculty.facultyId);
           otherFacultyIdx++;
@@ -157,7 +157,7 @@ exports.generate = async (req, res) => {
 
 exports.getDates = async (req, res) => {
   try {
-    const dateSessions = await Session.aggregate([
+    const dateSessions = await Exam.aggregate([
       { $group: { _id: { date: '$date', session: '$session' } } },
       { $project: { date: '$_id.date', session: '$_id.session', _id: 0 } },
       { $sort: { date: 1, session: 1 } }

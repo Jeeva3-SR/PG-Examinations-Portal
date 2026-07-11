@@ -3,7 +3,7 @@ import { Outlet } from 'react-router-dom';
 
 const menuItems = [
   { path: '/hod/dashboard', label: 'Dashboard', icon: '🏠' },
-  { path: '/hod/consolidated-sessions', label: 'Consolidated Sessions', icon: '📚' },
+  { path: '/hod/consolidated-exams', label: 'Consolidated Exams', icon: '📚' },
   { path: '/hod/approve-qporders', label: 'Approve QP Orders', icon: '📋' },
   { path: '/hod/all-faculties', label: 'All Faculties', icon: '👨‍🏫' },
   { path: '/hod/all-subjects', label: 'All Subjects', icon: '📖' },

@@ -26,22 +26,22 @@ const defaultRows = [
 const SettlementMiscellaneousReceipt = () => {
   const { examMonth, coordinatorName, coordinatorDesignation } = useSettlement();
   const [expenses, setExpenses] = useState(defaultRows);
-  const [manualSessionCount, setManualSessionCount] = useState(0);
-  const [sessionCountFetched, setSessionCountFetched] = useState(false);
+  const [manualExamCount, setManualExamCount] = useState(0);
+  const [examCountFetched, setExamCountFetched] = useState(false);
   const isPdf = usePdfMode();
 
   useEffect(() => {
-    const fetchSessionCount = async () => {
+    const fetchExamCount = async () => {
       try {
-        const sessionRes = await api.get('/api/sessions/count');
-        if (!sessionCountFetched) {
-          setManualSessionCount(sessionRes.data.sessionCount || 0);
+        const examRes = await api.get('/api/exams/count');
+        if (!examCountFetched) {
+          setManualExamCount(examRes.data.examCount || 0);
         }
       } catch (err) {
         // Optionally handle error
       }
     };
-    fetchSessionCount();
+    fetchExamCount();
     // eslint-disable-next-line
   }, []);
 
@@ -160,21 +160,21 @@ const SettlementMiscellaneousReceipt = () => {
       <p className="mb-6">
         Certified that a sum of Rs. {total ? `${total.toLocaleString()}/-` : '____'} (Rupees {amountInWords}) was paid towards miscellaneous expenses in connection with the conduct of PG End Semester Examinations (Rs. 250 × 
         {isPdf ? (
-          <span className="underline px-2">{manualSessionCount || '_____'}</span>
+          <span className="underline px-2">{manualExamCount || '_____'}</span>
         ) : (
           <input 
             type="number"
             min="0"
-            value={manualSessionCount}
+            value={manualExamCount}
             onChange={e => {
-              setManualSessionCount(e.target.value);
-              setSessionCountFetched(true);
+              setManualExamCount(e.target.value);
+              setExamCountFetched(true);
             }}
             className="border-b border-gray-400 w-16 text-center mx-1"
             placeholder="0"
           />
         )}
-        sessions = Rs. {total ? `${total.toLocaleString()}/-` : '____'}).
+        exams = Rs. {total ? `${total.toLocaleString()}/-` : '____'}).
       </p>
       <div className="text-right mt-10">
         <p>{coordinatorName || 'Dr. C. Valliyammai'}</p>
@@ -184,4 +184,4 @@ const SettlementMiscellaneousReceipt = () => {
   );
 };
 
-export default SettlementMiscellaneousReceipt; 
+export default SettlementMiscellaneousReceipt;

@@ -19,13 +19,13 @@ import AssignQPSetterTopLevel from './pages/coordinator/AssignQPSetter';
 import DutyAssignment from './pages/coordinator/DutyAssignment';
 import SeatingPlan from './pages/coordinator/SeatingPlan';
 import RoomManagement from './pages/coordinator/RoomManagement';
-import SessionView from './pages/coordinator/SessionView';
+import ExamView from './pages/coordinator/ExamView';
 import CoordinatorResetPassword from './pages/coordinator/CoordinatorResetPassword';
 import AnswerSheetRequest from './pages/coordinator/AnswerSheetRequest';
 import SubjectAssignment from './pages/coordinator/SubjectAssignment';
 
 // HOD Feature Imports
-import ConsolidatedSessions from './pages/hod/ConsolidatedSessions';
+import ConsolidatedExams from './pages/hod/ConsolidatedExams';
 import Letters from './pages/hod/FinalReports';
 import SignOff from './pages/hod/SignOff';
 import HODDashboard from './pages/hod/HODDashboard';
@@ -111,7 +111,7 @@ const AppContent = () => {
               {/* Coordinator Operations Namespace */}
               <Route path="coordinator/dashboard" element={<Dashboard />} />
               <Route path="coordinator/student-input" element={<StudentInput />} />
-              <Route path="coordinator/sessions" element={<SessionView />} />
+              <Route path="coordinator/exams" element={<ExamView />} />
               <Route path="coordinator/duties" element={<DutyAssignment />} />
               <Route path="coordinator/claims" element={<Claims />} />
               <Route path="coordinator/users" element={<UserManagement />} />
@@ -126,7 +126,7 @@ const AppContent = () => {
 
               {/* HOD Operations Namespace */}
               <Route path="hod/dashboard" element={<HODDashboard />} />
-              <Route path="hod/consolidated-sessions" element={<ConsolidatedSessions />} />
+              <Route path="hod/consolidated-exams" element={<ConsolidatedExams />} />
               <Route path="hod/approve-qporders" element={<ApproveQPOrders />} />
               <Route path="hod/letters" element={<Letters />} />
               <Route path="hod/signoff" element={<SignOff />} />

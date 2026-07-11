@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 
-const sessionSchema = new mongoose.Schema({
+const examSchema = new mongoose.Schema({
   date: {
     type: Date,
     required: true
@@ -66,14 +66,14 @@ const sessionSchema = new mongoose.Schema({
   timestamps: true
 });
 
-sessionSchema.index({ date: 1, session: 1 });
-sessionSchema.index(
+examSchema.index({ date: 1, session: 1 });
+examSchema.index(
   { date: 1, session: 1, courseCode: 1, department: 1 },
   {
     unique: true,
     partialFilterExpression: { status: 'active' },
-    name: 'session_unique_active_slot',
+    name: 'exam_unique_active_slot',
   }
 );
 
-module.exports = mongoose.model('Session', sessionSchema);
+module.exports = mongoose.model('Exam', examSchema);

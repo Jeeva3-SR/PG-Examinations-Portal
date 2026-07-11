@@ -67,9 +67,9 @@ const studentInputSchema = new mongoose.Schema({
     required: [true, 'Session is required'],
     enum: ['FN', 'AN']
   },
-  sessionRef: {
+  examRef: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'Session'
+    ref: 'Exam'
   },
   cegRegularStatus: { type: String, enum: ['pending', 'uploaded', 'skipped'], default: 'pending' },
   cegArrearStatus: { type: String, enum: ['pending', 'uploaded', 'skipped'], default: 'pending' },

@@ -38,4 +38,12 @@ router.post('/forgot-password', ctrl.forgotPassword);
 // 9. RESET PASSWORD (🛡️ Unified for all roles)
 router.post('/reset-password/:token', ctrl.resetPassword);
 
+// 10. GET COORDINATOR DETAILS
+router.get('/coordinator', (req, res) => {
+  res.json({
+    name: 'Dr. C. Valliyammai',
+    designation: 'Professor, Chief Superintendent (P.G. Examinations)'
+  });
+});
+
 module.exports = router;

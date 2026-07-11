@@ -2,16 +2,16 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {
   findDuplicatesInBatch,
-  buildSessionKey,
+  buildExamKey,
   inferRescheduleType,
   getUtcDayBounds,
   formatDateKey,
-  getSessionDisplayStatus,
+  getExamDisplayStatus,
   DUPLICATE_MESSAGE,
-} = require('../utils/sessionHelpers');
+} = require('../utils/examHelpers');
 
-test('buildSessionKey normalizes course code and includes department', () => {
-  const key = buildSessionKey('2025-06-04', 'FN', 'cs101', 'Computer Science and Engineering');
+test('buildExamKey normalizes course code and includes department', () => {
+  const key = buildExamKey('2025-06-04', 'FN', 'cs101', 'Computer Science and Engineering');
   assert.equal(key, '2025-06-04|FN|CS101|Computer Science and Engineering');
 });
 
@@ -40,9 +40,9 @@ test('findDuplicatesInBatch detects duplicate rows with department', () => {
   assert.equal(duplicates.length, 1);
 });
 
-test('getSessionDisplayStatus prioritizes cancelled and rescheduled', () => {
-  assert.equal(getSessionDisplayStatus({ status: 'cancelled', date: '2030-01-01' }), 'cancelled');
-  assert.equal(getSessionDisplayStatus({ status: 'active', rescheduleType: 'postpone', date: '2030-01-01' }), 'rescheduled');
+test('getExamDisplayStatus prioritizes cancelled and rescheduled', () => {
+  assert.equal(getExamDisplayStatus({ status: 'cancelled', date: '2030-01-01' }), 'cancelled');
+  assert.equal(getExamDisplayStatus({ status: 'active', rescheduleType: 'postpone', date: '2030-01-01' }), 'rescheduled');
 });
 
 test('duplicate message mentions department', () => {

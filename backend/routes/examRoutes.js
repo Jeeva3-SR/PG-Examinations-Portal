@@ -1,7 +1,7 @@
 const express = require('express');
 const path = require('path');
 const multer = require('multer');
-const ctrl = require('../controllers/sessionController');
+const ctrl = require('../controllers/examController');
 
 const router = express.Router();
 
@@ -24,18 +24,18 @@ router.post('/upload/preview', upload.single('file'), ctrl.previewTimetableUploa
 router.post('/upload/commit', ctrl.commitTimetableUpload);
 router.post('/upload', upload.single('file'), ctrl.uploadTimetable);
 
-router.get('/', ctrl.getAllSessions);
+router.get('/', ctrl.getAllExams);
 router.get('/report/assignments', ctrl.getReportAssignments);
-router.get('/consolidated', ctrl.getConsolidatedSessions);
-router.get('/range', ctrl.getSessionsByRange);
-router.get('/count', ctrl.getSessionCount);
+router.get('/consolidated', ctrl.getConsolidatedExams);
+router.get('/range', ctrl.getExamsByRange);
+router.get('/count', ctrl.getExamCount);
 
-router.post('/', ctrl.addSession);
-router.put('/', ctrl.upsertSession);
+router.post('/', ctrl.addExam);
+router.put('/', ctrl.upsertExam);
 
 router.get('/:id/delete-impact', ctrl.getDeleteImpact);
-router.patch('/:id', ctrl.updateSession);
-router.post('/:id/cancel', ctrl.cancelSession);
-router.delete('/:id', ctrl.deleteSession);
+router.patch('/:id', ctrl.updateExam);
+router.post('/:id/cancel', ctrl.cancelExam);
+router.delete('/:id', ctrl.deleteExam);
 
 module.exports = router;

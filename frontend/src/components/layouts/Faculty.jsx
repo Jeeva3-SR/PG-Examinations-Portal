@@ -41,7 +41,7 @@ const facultyLinks = [
 const coordinatorLinks = [
   { label: "Coord. Dashboard", path: "/faculty/coordinator/dashboard", icon: Home },
   { label: "Student Input", path: "/faculty/coordinator/student-input", icon: Users },
-  { label: "Session Views", path: "/faculty/coordinator/sessions", icon: Calendar },
+  { label: "Exam Management", path: "/faculty/coordinator/exams", icon: Calendar },
   { label: "Assign QP Setter", path: "/faculty/coordinator/assign-qpsetter", icon: UserPlus },
   { label: "Subject Assignments", path: "/faculty/coordinator/subject-assignments", icon: BookOpen },
   { label: "Room Management", path: "/faculty/coordinator/rooms", icon: Briefcase },
@@ -56,7 +56,7 @@ const coordinatorLinks = [
 // 3. Dynamic HOD Workspace Links (Cleaned from Back Action duplicate items)
 const hodLinks = [
   { label: "HOD Dashboard", path: "/faculty/hod/dashboard", icon: Home },
-  { label: "Consolidated Sessions", path: "/faculty/hod/consolidated-sessions", icon: BookOpen },
+  { label: "Consolidated Exams", path: "/faculty/hod/consolidated-exams", icon: BookOpen },
   { label: "Approve QP Orders", path: "/faculty/hod/approve-qporders", icon: FileText },
   { label: "Final Reports", path: "/faculty/hod/letters", icon: FileText },
   { label: "Sign Off", path: "/faculty/hod/signoff", icon: Target },

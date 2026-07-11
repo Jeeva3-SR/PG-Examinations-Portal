@@ -14,9 +14,9 @@ const SettlementAbstract = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Add state for manual session and candidate counts
-  const [manualSessionCount, setManualSessionCount] = useState(0);
-  const [sessionCountFetched, setSessionCountFetched] = useState(false); // Track if user has overridden
+  // Add state for manual exam and candidate counts
+  const [manualExamCount, setManualExamCount] = useState(0);
+  const [examCountFetched, setExamCountFetched] = useState(false); // Track if user has overridden
   const [manualCandidateCount, setManualCandidateCount] = useState(0);
 
   // For dynamic rows (only for user-added rows)
@@ -35,9 +35,9 @@ const SettlementAbstract = () => {
         // Fetch only the non-manual data
         const advanceRes = await api.get('/api/claims/advance');
         setAdvanceClaim(advanceRes.data.totalAmount || 0);
-        const sessionRes = await api.get('/api/sessions/count');
-        if (!sessionCountFetched) {
-          setManualSessionCount(sessionRes.data.sessionCount || 0);
+        const examRes = await api.get('/api/exams/count');
+        if (!examCountFetched) {
+          setManualExamCount(examRes.data.examCount || 0);
         }
         const coordinatorRes = await api.get('/api/coordinator');
         setCoordinatorName(coordinatorRes.data.name || '');
@@ -52,7 +52,7 @@ const SettlementAbstract = () => {
   }, []);
 
   // Calculations using manual inputs
-  const miscAmount = 250 * manualSessionCount;
+  const miscAmount = 250 * manualExamCount;
   const externalAmount = (150 * manualCandidateCount) + (100 * manualCandidateCount);
   const taDaAmount = 500 * manualExternalCount;
   // Sum user-added rows
@@ -68,7 +68,7 @@ const SettlementAbstract = () => {
       totalExpenditure,
       unspentBalance,
       examMonth,
-      manualSessionCount,
+      manualExamCount,
       manualCandidateCount,
       miscAmount,
       externalAmount,
@@ -77,7 +77,7 @@ const SettlementAbstract = () => {
       coordinatorName,
       coordinatorDesignation
     });
-  }, [advanceClaim, totalExpenditure, unspentBalance, examMonth, manualSessionCount, manualCandidateCount, miscAmount, externalAmount, taDaAmount, manualOtherExpenses, setSettlementValues, coordinatorName, coordinatorDesignation]);
+  }, [advanceClaim, totalExpenditure, unspentBalance, examMonth, manualExamCount, manualCandidateCount, miscAmount, externalAmount, taDaAmount, manualOtherExpenses, setSettlementValues, coordinatorName, coordinatorDesignation]);
 
   return (
     <div className="max-w-2xl mx-auto bg-white p-8 font-serif border border-gray-300 shadow-lg mt-8 print:p-0 print:shadow-none">
@@ -129,22 +129,22 @@ const SettlementAbstract = () => {
               <tr>
                 <td className="border border-black px-2 py-1 text-center">2</td>
                 <td className="border border-black px-2 py-1">
-                  Miscellaneous Expenses (Rs. 250/- per session)
+                  Miscellaneous Expenses (Rs. 250/- per exam)
                   <div className="text-xs mt-1">Rs. 250/- × 
                     {isPdf ? (
-                      <span className="underline px-2">{manualSessionCount || '_____'}</span>
+                      <span className="underline px-2">{manualExamCount || '_____'}</span>
                     ) : (
                       <input
                         type="number"
                         min="0"
-                        value={manualSessionCount}
+                        value={manualExamCount}
                         onChange={e => {
-                          setManualSessionCount(Number(e.target.value));
-                          setSessionCountFetched(true); // User has overridden
+                          setManualExamCount(Number(e.target.value));
+                          setExamCountFetched(true); // User has overridden
                         }}
                         className="border px-2 py-1 w-16 text-sm ml-1"
                       />
-                    )} sessions
+                    )} exams
                   </div>
                 </td>
                 <td className="border border-black px-2 py-1 text-right">{miscAmount.toLocaleString()}</td>
@@ -280,4 +280,4 @@ const SettlementAbstract = () => {
   );
 };
 
-export default SettlementAbstract; 
+export default SettlementAbstract;

@@ -1,4 +1,4 @@
-const Session = require('../models/Session');
+const Exam = require('../models/Exam');
 const Room = require('../models/Room');
 const SeatingArrangement = require('../models/SeatingArrangement');
 
@@ -148,5 +148,38 @@ exports.getByDateSession = async (req, res) => {
     res.json({ arrangements });
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+};
+
+exports.generateSeating = async (req, res) => {
+  const { date, session } = req.body;
+  if (!date || !session) {
+    return res.status(400).json({ error: 'Date and session are required' });
+  }
+  try {
+    const startOfDay = new Date(date.split('T')[0] + 'T00:00:00.000Z');
+    startOfDay.setUTCHours(0, 0, 0, 0);
+    const endOfDay = new Date(startOfDay);
+    endOfDay.setUTCHours(23, 59, 59, 999);
+
+    const arrangements = await SeatingArrangement.find({
+      date: { $gte: startOfDay, $lte: endOfDay },
+      session
+    });
+
+    if (!arrangements || arrangements.length === 0) {
+      return res.status(404).json({
+        error: 'No seating arrangements found for the selected date and session. Please upload student lists and generate the seating plan from the Student Input page first.'
+      });
+    }
+
+    res.json({
+      message: 'Seating arrangement loaded successfully',
+      arrangements,
+      roomsUsed: arrangements.length,
+      totalStudents: arrangements.reduce((sum, r) => sum + r.students.length, 0)
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to retrieve seating arrangement', details: err.message });
   }
 };

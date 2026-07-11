@@ -29,14 +29,14 @@ const SettlementAllPages = () => {
     const fetchExamMonth = async () => {
       setLoading(true);
       try {
-        const sessionsRes = await api.get('/api/sessions');
-        const sessions = sessionsRes.data;
+        const examsRes = await api.get('/api/exams');
+        const exams = examsRes.data;
         let dynamicExamMonth = '';
-        if (sessions && sessions.length > 0) {
-          const latestSession = sessions.reduce((latest, curr) => {
+        if (exams && exams.length > 0) {
+          const latestExam = exams.reduce((latest, curr) => {
             return new Date(curr.date) > new Date(latest.date) ? curr : latest;
-          }, sessions[0]);
-          const examDate = new Date(latestSession.date);
+          }, exams[0]);
+          const examDate = new Date(latestExam.date);
           dynamicExamMonth = examDate.toLocaleString('default', { month: 'long' }).toUpperCase() + ' ' + examDate.getFullYear();
         }
         setExamMonth(dynamicExamMonth);

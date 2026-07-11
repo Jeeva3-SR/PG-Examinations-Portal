@@ -1,5 +1,5 @@
 const Duty = require('../models/Duty');
-const Faculty = require('../models/Course');
+const Faculty = require('../models/Faculty');
 const AssignedQPSetter = require('../models/AssignedQPSetter');
 const SubjectAssignment = require('../models/SubjectAssignment');
 const sendEmail = require('./email');
@@ -26,30 +26,30 @@ async function getFacultyContacts(facultyIds) {
   }));
 }
 
-async function getAssignedPeopleForSession(sessionDoc) {
-  const dateKey = formatDateKey(sessionDoc.date);
-  const duties = await Duty.find({ date: dateKey, session: sessionDoc.session });
+async function getAssignedPeopleForExam(examDoc) {
+  const dateKey = formatDateKey(examDoc.date);
+  const duties = await Duty.find({ date: dateKey, session: examDoc.session });
   const dutyFacultyIds = duties.map((d) => d.facultyId);
 
   const qpSetters = await AssignedQPSetter.find({
     $or: [
-      { subject: sessionDoc.courseCode },
-      { subject: sessionDoc.courseName },
+      { subject: examDoc.courseCode },
+      { subject: examDoc.courseName },
     ],
   });
   const qpFacultyIds = qpSetters.map((q) => q.facultyId);
 
-  const subjectAssignments = await SubjectAssignment.find({ courseCode: sessionDoc.courseCode });
+  const subjectAssignments = await SubjectAssignment.find({ courseCode: examDoc.courseCode });
   const assignmentFacultyIds = subjectAssignments.map((s) => s.facultyId);
 
   return getFacultyContacts([...dutyFacultyIds, ...qpFacultyIds, ...assignmentFacultyIds]);
 }
 
 async function notifyAssignedPeople({ session, type, details = {} }) {
-  const recipients = await getAssignedPeopleForSession(session);
+  const recipients = await getAssignedPeopleForExam(session);
 
   if (recipients.length === 0) {
-    console.log(`[SESSION NOTIFY] No assigned people found for ${session.courseCode} on ${formatDateKey(session.date)} ${session.session}`);
+    console.log(`[EXAM NOTIFY] No assigned people found for ${session.courseCode} on ${formatDateKey(session.date)} ${session.session}`);
     return { notified: 0, recipients: 0 };
   }
 
@@ -109,7 +109,7 @@ async function notifyAssignedPeople({ session, type, details = {} }) {
       });
       notified += 1;
     } catch (err) {
-      console.error(`[SESSION NOTIFY] Failed to notify ${person.email}:`, err.message);
+      console.error(`[EXAM NOTIFY] Failed to notify ${person.email}:`, err.message);
     }
   }
 
@@ -118,6 +118,6 @@ async function notifyAssignedPeople({ session, type, details = {} }) {
 
 module.exports = {
   formatDateKey,
-  getAssignedPeopleForSession,
+  getAssignedPeopleForExam,
   notifyAssignedPeople,
 };

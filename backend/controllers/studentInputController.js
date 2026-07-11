@@ -78,24 +78,24 @@ exports.getInputsByRange = async (req, res) => {
   }
 };
 
-exports.getInputBySession = async (req, res) => {
+exports.getInputByExam = async (req, res) => {
   try {
-    const Session = require('../models/Session');
-    let entry = await StudentInput.findOne({ sessionRef: req.params.sessionId });
+    const Exam = require('../models/Exam');
+    let entry = await StudentInput.findOne({ examRef: req.params.examId });
     if (entry) return res.json(entry);
 
-    const session = await Session.findById(req.params.sessionId);
-    if (!session) return res.json(null);
+    const exam = await Exam.findById(req.params.examId);
+    if (!exam) return res.json(null);
 
     entry = await StudentInput.findOne({
-      courseCode: session.courseCode,
-      specialization: session.specialization,
-      date: session.date,
-      session: session.session
+      courseCode: exam.courseCode,
+      specialization: exam.specialization,
+      date: exam.date,
+      session: exam.session
     });
 
     if (entry) {
-      entry.sessionRef = req.params.sessionId;
+      entry.examRef = req.params.examId;
       await entry.save();
     }
     res.json(entry);

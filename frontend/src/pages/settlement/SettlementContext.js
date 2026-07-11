@@ -5,7 +5,7 @@ const initialValues = {
   totalExpenditure: 0,
   unspentBalance: 0,
   examMonth: '',
-  manualSessionCount: 0,
+  manualExamCount: 0,
   manualCandidateCount: 0,
   miscAmount: 0,
   externalAmount: 0,

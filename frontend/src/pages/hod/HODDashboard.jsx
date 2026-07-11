@@ -11,7 +11,7 @@ const quickActions = [
 ];
 
 const analyticsMetrics = [
-  { label: "Consolidated Sessions", value: "14", color: "text-indigo-600 bg-indigo-50 border-indigo-100", icon: "📊", path: "/faculty/hod/consolidated-sessions" },
+  { label: "Consolidated Exams", value: "14", color: "text-indigo-600 bg-indigo-50 border-indigo-100", icon: "📊", path: "/faculty/hod/consolidated-exams" },
   { label: "QP Setting Matrix", value: "08", color: "text-emerald-600 bg-emerald-50 border-emerald-100", icon: "👥", path: "/faculty/coordinator/assign-qpsetter" },
   { label: "Pending Letters", value: "03", color: "text-amber-600 bg-amber-50 border-amber-100", icon: "📈", path: "/faculty/hod/letters" },
   { label: "All Faculties", value: "-", color: "text-sky-600 bg-sky-50 border-sky-100", icon: "👨‍🏫", path: "/faculty/all-faculties" },

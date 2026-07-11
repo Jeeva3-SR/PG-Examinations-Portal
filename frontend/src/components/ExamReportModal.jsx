@@ -23,18 +23,18 @@ const getTodayKey = () => {
   return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
 };
 
-const getDisplayStatus = (session) => {
-  if (session.displayStatus) return session.displayStatus;
-  if (session.status === 'cancelled') return 'cancelled';
-  if (session.rescheduleType === 'prepone' || session.rescheduleType === 'postpone') return 'rescheduled';
-  const sessionKey = toDateInputValue(session.date);
+const getDisplayStatus = (exam) => {
+  if (exam.displayStatus) return exam.displayStatus;
+  if (exam.status === 'cancelled') return 'cancelled';
+  if (exam.rescheduleType === 'prepone' || exam.rescheduleType === 'postpone') return 'rescheduled';
+  const examKey = toDateInputValue(exam.date);
   const todayKey = getTodayKey();
-  if (sessionKey && sessionKey < todayKey) return 'completed';
+  if (examKey && examKey < todayKey) return 'completed';
   return 'active';
 };
 
-const getStatusLabel = (session) => {
-  const status = getDisplayStatus(session);
+const getStatusLabel = (exam) => {
+  const status = getDisplayStatus(exam);
   if (status === 'cancelled') return 'Cancelled';
   if (status === 'rescheduled') return 'Postponed/Pre-poned';
   if (status === 'completed') return 'Completed';
@@ -64,26 +64,26 @@ const checkboxCell = (checked) => (
   <span style={{ fontSize: '14px', fontWeight: 'bold' }}>{checked ? '☑' : '☐'}</span>
 );
 
-const filterSessionsForReport = (sessions, filterMode, statusFilter, dateFrom, dateTo) => {
+const filterExamsForReport = (exams, filterMode, statusFilter, dateFrom, dateTo) => {
   const todayKey = getTodayKey();
 
-  return sessions.filter((session) => {
+  return exams.filter((exam) => {
     if (filterMode === 'dateRange') {
-      const key = toDateInputValue(session.date);
+      const key = toDateInputValue(exam.date);
       if (!key) return false;
       if (dateFrom && key < dateFrom) return false;
       if (dateTo && key > dateTo) return false;
       return true;
     }
 
-    const status = getDisplayStatus(session);
-    const sessionKey = toDateInputValue(session.date);
+    const status = getDisplayStatus(exam);
+    const examKey = toDateInputValue(exam.date);
 
     switch (statusFilter) {
       case 'completed':
-        return status !== 'cancelled' && sessionKey && sessionKey < todayKey;
+        return status !== 'cancelled' && examKey && examKey < todayKey;
       case 'scheduled':
-        return status !== 'cancelled' && sessionKey && sessionKey >= todayKey;
+        return status !== 'cancelled' && examKey && examKey >= todayKey;
       case 'cancelled':
         return status === 'cancelled';
       case 'all':
@@ -93,14 +93,14 @@ const filterSessionsForReport = (sessions, filterMode, statusFilter, dateFrom, d
   });
 };
 
-const SessionReportDocument = ({
-  sessions,
+const ExamReportDocument = ({
+  exams,
   assignmentData,
   generatedByEmail,
   generatedAt,
   filterLabel,
 }) => {
-  const studentSessionIds = new Set(
+  const studentExamIds = new Set(
     (assignmentData?.studentBySessionId || []).map((item) => item.sessionId)
   );
   const studentKeys = new Set(
@@ -109,18 +109,18 @@ const SessionReportDocument = ({
   const dutySlots = new Set(assignmentData?.dutySlots || []);
   const seatingKeys = new Set(assignmentData?.seatingKeys || []);
 
-  const rows = sessions.map((session, index) => {
-    const dateKey = toDateInputValue(session.date);
-    const sessionKey = `${dateKey}|${session.session}|${session.courseCode}`;
-    const dutyKey = `${dateKey}|${session.session}`;
-    const hasStudents = studentSessionIds.has(session._id)
-      || studentKeys.has(sessionKey);
+  const rows = exams.map((exam, index) => {
+    const dateKey = toDateInputValue(exam.date);
+    const examKey = `${dateKey}|${exam.session}|${exam.courseCode}`;
+    const dutyKey = `${dateKey}|${exam.session}`;
+    const hasStudents = studentExamIds.has(exam._id)
+      || studentKeys.has(examKey);
     const hasInvigilators = dutySlots.has(dutyKey);
-    const hasSeating = seatingKeys.has(sessionKey);
+    const hasSeating = seatingKeys.has(examKey);
 
     return {
       index: index + 1,
-      session,
+      exam,
       hasStudents,
       hasInvigilators,
       hasSeating,
@@ -129,7 +129,7 @@ const SessionReportDocument = ({
 
   return (
     <div
-      className="session-report-document bg-white text-black p-8"
+      className="exam-report-document bg-white text-black p-8"
       style={{ fontFamily: 'Arial, Helvetica, sans-serif', width: '100%', maxWidth: '1100px', margin: '0 auto' }}
     >
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '16px', borderBottom: '2px solid #000', paddingBottom: '12px' }}>
@@ -137,7 +137,7 @@ const SessionReportDocument = ({
         <div style={{ textAlign: 'center', flex: 1, padding: '0 16px' }}>
           <div style={{ fontSize: '20px', fontWeight: 'bold', letterSpacing: '0.5px' }}>ANNA UNIVERSITY</div>
           <div style={{ fontSize: '16px', marginTop: '4px' }}>Chennai</div>
-          <div style={{ fontSize: '18px', fontWeight: 'bold', marginTop: '12px', textDecoration: 'underline' }}>Report of Session</div>
+          <div style={{ fontSize: '18px', fontWeight: 'bold', marginTop: '12px', textDecoration: 'underline' }}>Report of Exams</div>
           <div style={{ fontSize: '13px', marginTop: '8px' }}>{filterLabel}</div>
         </div>
         <img src="/logo/ceglogo.png" alt="CEG" style={{ height: '72px', width: 'auto', objectFit: 'contain' }} />
@@ -166,21 +166,21 @@ const SessionReportDocument = ({
           {rows.length === 0 ? (
             <tr>
               <td colSpan={12} style={{ border: '1px solid #000', padding: '16px', textAlign: 'center' }}>
-                No sessions found for the selected filter.
+                No exams found for the selected filter.
               </td>
             </tr>
           ) : (
-            rows.map(({ index, session, hasStudents, hasInvigilators, hasSeating }) => (
-              <tr key={session._id}>
+            rows.map(({ index, exam, hasStudents, hasInvigilators, hasSeating }) => (
+              <tr key={exam._id}>
                 <td style={{ border: '1px solid #000', padding: '5px 4px', textAlign: 'center' }}>{index}</td>
-                <td style={{ border: '1px solid #000', padding: '5px 4px', textAlign: 'center' }}>{formatReportDate(session.date)}</td>
-                <td style={{ border: '1px solid #000', padding: '5px 4px', textAlign: 'center' }}>{session.day}</td>
-                <td style={{ border: '1px solid #000', padding: '5px 4px', textAlign: 'center' }}>{session.session}</td>
-                <td style={{ border: '1px solid #000', padding: '5px 4px' }}>{session.department || '—'}</td>
-                <td style={{ border: '1px solid #000', padding: '5px 4px', textAlign: 'center' }}>{session.courseCode}</td>
-                <td style={{ border: '1px solid #000', padding: '5px 4px' }}>{session.courseName}</td>
-                <td style={{ border: '1px solid #000', padding: '5px 4px' }}>{session.specialization}</td>
-                <td style={{ border: '1px solid #000', padding: '5px 4px', textAlign: 'center' }}>{getStatusLabel(session)}</td>
+                <td style={{ border: '1px solid #000', padding: '5px 4px', textAlign: 'center' }}>{formatReportDate(exam.date)}</td>
+                <td style={{ border: '1px solid #000', padding: '5px 4px', textAlign: 'center' }}>{exam.day}</td>
+                <td style={{ border: '1px solid #000', padding: '5px 4px', textAlign: 'center' }}>{exam.session}</td>
+                <td style={{ border: '1px solid #000', padding: '5px 4px' }}>{exam.department || '—'}</td>
+                <td style={{ border: '1px solid #000', padding: '5px 4px', textAlign: 'center' }}>{exam.courseCode}</td>
+                <td style={{ border: '1px solid #000', padding: '5px 4px' }}>{exam.courseName}</td>
+                <td style={{ border: '1px solid #000', padding: '5px 4px' }}>{exam.specialization}</td>
+                <td style={{ border: '1px solid #000', padding: '5px 4px', textAlign: 'center' }}>{getStatusLabel(exam)}</td>
                 <td style={{ border: '1px solid #000', padding: '5px 4px', textAlign: 'center' }}>{checkboxCell(hasStudents)}</td>
                 <td style={{ border: '1px solid #000', padding: '5px 4px', textAlign: 'center' }}>{checkboxCell(hasInvigilators)}</td>
                 <td style={{ border: '1px solid #000', padding: '5px 4px', textAlign: 'center' }}>{checkboxCell(hasSeating)}</td>
@@ -206,7 +206,7 @@ const SessionReportDocument = ({
   );
 };
 
-const SessionReportModal = ({ isOpen, onClose, sessions }) => {
+const ExamReportModal = ({ isOpen, onClose, exams }) => {
   const reportRef = useRef(null);
   const user = useAuthStore((state) => state.user);
   const [filterMode, setFilterMode] = useState('status');
@@ -221,9 +221,9 @@ const SessionReportModal = ({ isOpen, onClose, sessions }) => {
 
   const generatedByEmail = user?.email || '';
 
-  const filteredSessions = useMemo(
-    () => filterSessionsForReport(sessions, filterMode, statusFilter, dateFrom, dateTo),
-    [sessions, filterMode, statusFilter, dateFrom, dateTo]
+  const filteredExams = useMemo(
+    () => filterExamsForReport(exams, filterMode, statusFilter, dateFrom, dateTo),
+    [exams, filterMode, statusFilter, dateFrom, dateTo]
   );
 
   const filterLabel = useMemo(() => {
@@ -234,12 +234,12 @@ const SessionReportModal = ({ isOpen, onClose, sessions }) => {
       return 'Date range: All dates';
     }
     const option = REPORT_STATUS_OPTIONS.find((item) => item.id === statusFilter);
-    return `Filter: ${option?.label || 'All'} sessions`;
+    return `Filter: ${option?.label || 'All'} exams`;
   }, [filterMode, statusFilter, dateFrom, dateTo]);
 
   const handlePrint = useReactToPrint({
     contentRef: reportRef,
-    documentTitle: 'Report of Session',
+    documentTitle: 'Report of Exam',
     pageStyle: '@page { size: A4 landscape; margin: 12mm; }',
   });
 
@@ -253,7 +253,7 @@ const SessionReportModal = ({ isOpen, onClose, sessions }) => {
     setError('');
     try {
       try {
-        const assignmentsRes = await api.get('/api/sessions/report/assignments');
+        const assignmentsRes = await api.get('/api/exams/report/assignments');
         setAssignmentData(assignmentsRes.data);
       } catch (assignmentsErr) {
         setAssignmentData({
@@ -295,7 +295,7 @@ const SessionReportModal = ({ isOpen, onClose, sessions }) => {
     if (!reportRef.current) return;
     const opt = {
       margin: [10, 10, 10, 10],
-      filename: `Session-Report-${new Date().toISOString().slice(0, 10)}.pdf`,
+      filename: `Exam-Report-${new Date().toISOString().slice(0, 10)}.pdf`,
       image: { type: 'jpeg', quality: 0.98 },
       html2canvas: { scale: 2, useCORS: true },
       jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' },
@@ -316,7 +316,7 @@ const SessionReportModal = ({ isOpen, onClose, sessions }) => {
       <div className={`bg-white rounded-xl shadow-2xl w-full ${step === 'preview' ? 'max-w-6xl max-h-[95vh] overflow-y-auto' : 'max-w-lg'} p-6`}>
         {step === 'options' && (
           <>
-            <h3 className="text-lg font-semibold text-slate-900 mb-4">Print / PDF — Report of Session</h3>
+            <h3 className="text-lg font-semibold text-slate-900 mb-4">Print / PDF — Report of Exam</h3>
             <div className="space-y-4">
               <div>
                 <p className="text-sm font-medium text-slate-700 mb-2">Filter by</p>
@@ -378,7 +378,7 @@ const SessionReportModal = ({ isOpen, onClose, sessions }) => {
               )}
 
               <p className="text-sm text-slate-600">
-                {filteredSessions.length} session(s) will be included in the report.
+                {filteredExams.length} exam(s) will be included in the report.
               </p>
 
               {error && <p className="text-sm text-red-600 bg-red-50 p-2 rounded">{error}</p>}
@@ -389,7 +389,7 @@ const SessionReportModal = ({ isOpen, onClose, sessions }) => {
               <button
                 type="button"
                 onClick={handlePreview}
-                disabled={loading || filteredSessions.length === 0}
+                disabled={loading || filteredExams.length === 0}
                 className="px-4 py-2 text-sm bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:bg-gray-400"
               >
                 {loading ? 'Preparing...' : 'Preview Report'}
@@ -411,8 +411,8 @@ const SessionReportModal = ({ isOpen, onClose, sessions }) => {
             </div>
 
             <div ref={reportRef} className="overflow-x-auto border rounded-lg p-2 bg-gray-50">
-              <SessionReportDocument
-                sessions={filteredSessions}
+              <ExamReportDocument
+                exams={filteredExams}
                 assignmentData={assignmentData}
                 generatedByEmail={generatedByEmail}
                 generatedAt={generatedAt}
@@ -426,4 +426,4 @@ const SessionReportModal = ({ isOpen, onClose, sessions }) => {
   );
 };
 
-export default SessionReportModal;
+export default ExamReportModal;

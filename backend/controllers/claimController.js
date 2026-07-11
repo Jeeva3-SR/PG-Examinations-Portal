@@ -1,7 +1,7 @@
 const Claim = require('../models/Claim');
 const Duty = require('../models/Duty');
 const AdvanceClaim = require('../models/AdvanceClaim');
-const Session = require('../models/Session');
+const Exam = require('../models/Exam');
 const ForwardedAdvanceClaim = require('../models/ForwardedAdvanceClaim');
 const AssignedQPSetter = require('../models/AssignedQPSetter');
 const CompletedDuty = require('../models/CompletedDuty');
@@ -145,14 +145,14 @@ exports.getAdvanceClaimDetails = async (req, res) => {
         }
         const totalAmount = latestClaim.totalAmount;
 
-        // Fetch the latest session to determine the exam month and year
-        const latestSession = await Session.findOne().sort({ date: -1 });
-        if (!latestSession) {
-            return res.status(404).json({ message: 'No session records found.' });
+        // Fetch the latest exam to determine the exam month and year
+        const latestExam = await Exam.findOne().sort({ date: -1 });
+        if (!latestExam) {
+            return res.status(404).json({ message: 'No exam records found.' });
         }
         
         // Format the date
-        const date = new Date(latestSession.date);
+        const date = new Date(latestExam.date);
         const month = date.toLocaleString('default', { month: 'short' }).toUpperCase();
         const year = date.getFullYear();
 

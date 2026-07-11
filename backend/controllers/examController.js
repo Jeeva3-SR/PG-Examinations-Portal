@@ -1,26 +1,26 @@
 const fs = require('fs');
-const Session = require('../models/Session');
+const Exam = require('../models/Exam');
 const StudentInput = require('../models/StudentInput');
 const Duty = require('../models/Duty');
 const SeatingArrangement = require('../models/SeatingArrangement');
 const {
   parseTimetableFile,
-  normalizeSessionsForCommit,
+  normalizeExamsForCommit,
 } = require('../utils/timetableParser');
 const {
-  findDuplicateSession,
+  findDuplicateExam,
   findDuplicatesInBatch,
   formatDateKey,
   DUPLICATE_MESSAGE,
   normalizeDepartment,
-  parseSessionDate,
-  enrichSession,
-} = require('../utils/sessionHelpers');
-const { notifyAssignedPeople } = require('../utils/sessionNotifications');
+  parseExamDate,
+  enrichExam,
+} = require('../utils/examHelpers');
+const { notifyAssignedPeople } = require('../utils/examNotifications');
 const {
-  getSessionDeleteImpact,
-  cleanupSessionRelatedData,
-} = require('../utils/sessionCleanup');
+  getExamDeleteImpact,
+  cleanupExamRelatedData,
+} = require('../utils/examCleanup');
 
 function cleanupUploadedFile(file) {
   if (file && fs.existsSync(file.path)) {
@@ -41,7 +41,7 @@ async function handleTimetableUpload(req, res, { commit = false }) {
     if (parsed.sessions.length === 0) {
       cleanupUploadedFile(req.file);
       return res.status(400).json({
-        error: 'No timetable sessions could be extracted. Please verify the file or edit entries manually.',
+        error: 'No timetable exams could be extracted. Please verify the file or edit entries manually.',
         extractedCourses: parsed.extractedCourses,
         sourceType: parsed.sourceType,
       });
@@ -51,15 +51,15 @@ async function handleTimetableUpload(req, res, { commit = false }) {
       cleanupUploadedFile(req.file);
       return res.json({
         message: 'Timetable extracted successfully. Review and edit before committing.',
-        sessions: parsed.sessions,
+        sessions: parsed.sessions, // keep response structure key to match frontend expectation or map it
         extractedCourses: parsed.extractedCourses,
         sourceType: parsed.sourceType,
         count: parsed.sessionCount,
       });
     }
 
-    const normalizedSessions = normalizeSessionsForCommit(parsed.sessions);
-    const batchDuplicates = findDuplicatesInBatch(normalizedSessions);
+    const normalizedExams = normalizeExamsForCommit(parsed.sessions);
+    const batchDuplicates = findDuplicatesInBatch(normalizedExams);
     if (batchDuplicates.length > 0) {
       cleanupUploadedFile(req.file);
       return res.status(409).json({
@@ -68,14 +68,14 @@ async function handleTimetableUpload(req, res, { commit = false }) {
       });
     }
 
-    const sessionsToInsert = normalizedSessions.map((s) => ({ ...s, status: 'active' }));
-    await Session.deleteMany({});
-    await Session.insertMany(sessionsToInsert);
+    const examsToInsert = normalizedExams.map((e) => ({ ...e, status: 'active' }));
+    await Exam.deleteMany({});
+    await Exam.insertMany(examsToInsert);
     cleanupUploadedFile(req.file);
 
     return res.json({
       message: 'Timetable uploaded and processed',
-      count: sessionsToInsert.length,
+      count: examsToInsert.length,
       sourceType: parsed.sourceType,
     });
   } catch (err) {
@@ -94,12 +94,12 @@ exports.uploadTimetable = async (req, res) => handleTimetableUpload(req, res, { 
 exports.commitTimetableUpload = async (req, res) => {
   const { sessions } = req.body;
   if (!Array.isArray(sessions) || sessions.length === 0) {
-    return res.status(400).json({ error: 'No sessions provided to commit' });
+    return res.status(400).json({ error: 'No exams provided to commit' });
   }
 
   try {
-    const normalizedSessions = normalizeSessionsForCommit(sessions);
-    const batchDuplicates = findDuplicatesInBatch(normalizedSessions);
+    const normalizedExams = normalizeExamsForCommit(sessions);
+    const batchDuplicates = findDuplicatesInBatch(normalizedExams);
     if (batchDuplicates.length > 0) {
       return res.status(409).json({
         error: DUPLICATE_MESSAGE,
@@ -107,12 +107,12 @@ exports.commitTimetableUpload = async (req, res) => {
       });
     }
 
-    const sessionsToInsert = normalizedSessions.map((s) => ({ ...s, status: 'active' }));
-    await Session.deleteMany({});
-    await Session.insertMany(sessionsToInsert);
+    const examsToInsert = normalizedExams.map((e) => ({ ...e, status: 'active' }));
+    await Exam.deleteMany({});
+    await Exam.insertMany(examsToInsert);
     res.json({
       message: 'Timetable committed successfully',
-      count: sessionsToInsert.length,
+      count: examsToInsert.length,
     });
   } catch (err) {
     if (err.code === 11000) {
@@ -122,12 +122,12 @@ exports.commitTimetableUpload = async (req, res) => {
   }
 };
 
-exports.getAllSessions = async (req, res) => {
+exports.getAllExams = async (req, res) => {
   try {
     const { courseName } = req.query;
     const query = courseName ? { courseName } : {};
-    const sessions = await Session.find(query).sort({ date: 1, session: 1 });
-    res.json(sessions.map((session) => enrichSession(session)));
+    const exams = await Exam.find(query).sort({ date: 1, session: 1 });
+    res.json(exams.map((exam) => enrichExam(exam)));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -136,16 +136,16 @@ exports.getAllSessions = async (req, res) => {
 exports.getReportAssignments = async (req, res) => {
   try {
     const [inputs, duties, seatings] = await Promise.all([
-      StudentInput.find({}, 'sessionRef date session courseCode total'),
+      StudentInput.find({}, 'examRef date session courseCode total'),
       Duty.find({}, 'date session'),
       SeatingArrangement.find({}, 'date session courseCode'),
     ]);
 
     res.json({
       studentBySessionId: inputs
-        .filter((item) => item.sessionRef)
+        .filter((item) => item.examRef)
         .map((item) => ({
-          sessionId: item.sessionRef.toString(),
+          sessionId: item.examRef.toString(), // keep key named sessionId to match frontend property expectation
           total: item.total || 0,
         })),
       studentByKey: inputs.map((item) => ({
@@ -162,27 +162,27 @@ exports.getReportAssignments = async (req, res) => {
   }
 };
 
-exports.getConsolidatedSessions = async (req, res) => {
+exports.getConsolidatedExams = async (req, res) => {
   try {
-    const sessions = await Session.find()
+    const exams = await Exam.find()
       .sort({ date: 1, session: 1 })
       .populate('courseCode', 'courseCode courseName studentCount');
 
-    const consolidated = sessions.map((session) => {
-      const dateObj = new Date(session.date);
+    const consolidated = exams.map((exam) => {
+      const dateObj = new Date(exam.date);
       const formattedDate = !Number.isNaN(dateObj.getTime())
         ? dateObj.toLocaleDateString('en-GB', { timeZone: 'UTC' })
-        : session.date;
+        : exam.date;
 
       return {
-        id: session._id,
+        id: exam._id,
         date: formattedDate,
-        session: session.session,
-        specialization: session.specialization,
-        department: session.department,
-        courseCode: session.courseCode?.courseCode || session.courseCode || 'N/A',
-        courseName: session.courseCode?.courseName || session.courseName,
-        totalStudents: session.courseCode?.studentCount || 0,
+        session: exam.session,
+        specialization: exam.specialization,
+        department: exam.department,
+        courseCode: exam.courseCode?.courseCode || exam.courseCode || 'N/A',
+        courseName: exam.courseCode?.courseName || exam.courseName,
+        totalStudents: exam.courseCode?.studentCount || 0,
       };
     });
 
@@ -192,10 +192,10 @@ exports.getConsolidatedSessions = async (req, res) => {
   }
 };
 
-exports.getSessionsByRange = async (req, res) => {
+exports.getExamsByRange = async (req, res) => {
   try {
     const { startDate, endDate } = req.query;
-    const sessions = await Session.find({
+    const exams = await Exam.find({
       date: {
         $gte: new Date(startDate),
         $lte: new Date(endDate),
@@ -203,13 +203,13 @@ exports.getSessionsByRange = async (req, res) => {
     })
       .sort({ date: 1, session: 1 })
       .populate('courseCode', 'courseCode courseName');
-    res.json(sessions);
+    res.json(exams);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
 };
 
-exports.addSession = async (req, res) => {
+exports.addExam = async (req, res) => {
   const { date, session, courseCode, courseName, specialization, department } = req.body;
   const normalizedDepartment = normalizeDepartment(department);
 
@@ -217,7 +217,7 @@ exports.addSession = async (req, res) => {
     return res.status(400).json({ message: 'All fields including department are required' });
   }
 
-  const duplicate = await findDuplicateSession({
+  const duplicate = await findDuplicateExam({
     date,
     session,
     courseCode,
@@ -227,10 +227,10 @@ exports.addSession = async (req, res) => {
     return res.status(409).json({ message: DUPLICATE_MESSAGE });
   }
 
-  const dateObj = parseSessionDate(date);
+  const dateObj = parseExamDate(date);
   const day = dateObj.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
 
-  const newSession = new Session({
+  const newExam = new Exam({
     date: dateObj,
     day,
     session,
@@ -242,8 +242,8 @@ exports.addSession = async (req, res) => {
   });
 
   try {
-    const savedSession = await newSession.save();
-    res.status(201).json(enrichSession(savedSession));
+    const savedExam = await newExam.save();
+    res.status(201).json(enrichExam(savedExam));
   } catch (error) {
     if (error.code === 11000) {
       return res.status(409).json({ message: DUPLICATE_MESSAGE });
@@ -254,29 +254,29 @@ exports.addSession = async (req, res) => {
 
 exports.getDeleteImpact = async (req, res) => {
   try {
-    const sessionDoc = await Session.findById(req.params.id);
-    if (!sessionDoc) {
-      return res.status(404).json({ message: 'Session not found' });
+    const examDoc = await Exam.findById(req.params.id);
+    if (!examDoc) {
+      return res.status(404).json({ message: 'Exam not found' });
     }
-    const impact = await getSessionDeleteImpact(sessionDoc);
+    const impact = await getExamDeleteImpact(examDoc);
     res.json(impact);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
 };
 
-exports.updateSession = async (req, res) => {
+exports.updateExam = async (req, res) => {
   try {
-    const sessionDoc = await Session.findById(req.params.id);
-    if (!sessionDoc) {
-      return res.status(404).json({ message: 'Session not found' });
+    const examDoc = await Exam.findById(req.params.id);
+    if (!examDoc) {
+      return res.status(404).json({ message: 'Exam not found' });
     }
-    if (sessionDoc.status === 'cancelled') {
-      return res.status(400).json({ message: 'Cancelled sessions cannot be edited.' });
+    if (examDoc.status === 'cancelled') {
+      return res.status(400).json({ message: 'Cancelled exams cannot be edited.' });
     }
 
-    const oldDate = sessionDoc.date;
-    const oldSession = sessionDoc.session;
+    const oldDate = examDoc.date;
+    const oldSession = examDoc.session;
     const {
       date,
       session,
@@ -289,10 +289,10 @@ exports.updateSession = async (req, res) => {
       rescheduleReason,
     } = req.body;
 
-    const newDate = date ? parseSessionDate(date) : sessionDoc.date;
-    const newSessionSlot = session || sessionDoc.session;
-    const newCourseCode = (courseCode || sessionDoc.courseCode).trim().toUpperCase();
-    const newDepartment = normalizeDepartment(department || sessionDoc.department);
+    const newDate = date ? parseExamDate(date) : examDoc.date;
+    const newSessionSlot = session || examDoc.session;
+    const newCourseCode = (courseCode || examDoc.courseCode).trim().toUpperCase();
+    const newDepartment = normalizeDepartment(department || examDoc.department);
 
     if (!newDepartment) {
       return res.status(400).json({ message: 'Department name is required' });
@@ -308,51 +308,51 @@ exports.updateSession = async (req, res) => {
       }
     }
 
-    const duplicate = await findDuplicateSession({
+    const duplicate = await findDuplicateExam({
       date: newDate,
       session: newSessionSlot,
       courseCode: newCourseCode,
       department: newDepartment,
-      excludeId: sessionDoc._id,
+      excludeId: examDoc._id,
     });
     if (duplicate) {
       return res.status(409).json({ message: DUPLICATE_MESSAGE });
     }
 
     if (scheduleChanged) {
-      sessionDoc.originalDate = sessionDoc.originalDate || oldDate;
-      sessionDoc.rescheduleType = rescheduleType;
-      sessionDoc.rescheduleReason = rescheduleReason.trim();
-      sessionDoc.rescheduledAt = new Date();
+      examDoc.originalDate = examDoc.originalDate || oldDate;
+      examDoc.rescheduleType = rescheduleType;
+      examDoc.rescheduleReason = rescheduleReason.trim();
+      examDoc.rescheduledAt = new Date();
     }
 
-    sessionDoc.date = newDate;
-    sessionDoc.session = newSessionSlot;
-    sessionDoc.courseCode = newCourseCode;
-    if (courseName) sessionDoc.courseName = courseName.trim();
-    if (specialization) sessionDoc.specialization = specialization.trim();
-    sessionDoc.department = newDepartment;
-    sessionDoc.day = day || newDate.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
-    sessionDoc.markModified('department');
+    examDoc.date = newDate;
+    examDoc.session = newSessionSlot;
+    examDoc.courseCode = newCourseCode;
+    if (courseName) examDoc.courseName = courseName.trim();
+    if (specialization) examDoc.specialization = specialization.trim();
+    examDoc.department = newDepartment;
+    examDoc.day = day || newDate.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
+    examDoc.markModified('department');
 
-    const updatedSession = await sessionDoc.save();
+    const updatedExam = await examDoc.save();
 
     if (scheduleChanged) {
       await notifyAssignedPeople({
-        session: updatedSession,
+        session: updatedExam,
         type: 'rescheduled',
         details: {
           oldDate,
           oldSession,
           rescheduleType,
           rescheduleReason: rescheduleReason.trim(),
-          newDate: updatedSession.date,
-          newSession: updatedSession.session,
+          newDate: updatedExam.date,
+          newSession: updatedExam.session,
         },
       });
     }
 
-    res.json(enrichSession(updatedSession));
+    res.json(enrichExam(updatedExam));
   } catch (error) {
     if (error.code === 11000) {
       return res.status(409).json({ message: DUPLICATE_MESSAGE });
@@ -361,33 +361,33 @@ exports.updateSession = async (req, res) => {
   }
 };
 
-exports.cancelSession = async (req, res) => {
+exports.cancelExam = async (req, res) => {
   try {
-    const sessionDoc = await Session.findById(req.params.id);
-    if (!sessionDoc) {
-      return res.status(404).json({ message: 'Session not found' });
+    const examDoc = await Exam.findById(req.params.id);
+    if (!examDoc) {
+      return res.status(404).json({ message: 'Exam not found' });
     }
-    if (sessionDoc.status === 'cancelled') {
-      return res.status(400).json({ message: 'Session is already cancelled.' });
+    if (examDoc.status === 'cancelled') {
+      return res.status(400).json({ message: 'Exam is already cancelled.' });
     }
 
     const { cancelReason } = req.body;
-    const cleanupResult = await cleanupSessionRelatedData(sessionDoc);
+    const cleanupResult = await cleanupExamRelatedData(examDoc);
 
-    sessionDoc.status = 'cancelled';
-    sessionDoc.cancelledAt = new Date();
-    sessionDoc.cancelReason = cancelReason ? cancelReason.trim() : '';
-    await sessionDoc.save();
+    examDoc.status = 'cancelled';
+    examDoc.cancelledAt = new Date();
+    examDoc.cancelReason = cancelReason ? cancelReason.trim() : '';
+    await examDoc.save();
 
     const notificationResult = await notifyAssignedPeople({
-      session: sessionDoc,
+      session: examDoc,
       type: 'cancelled',
-      details: { cancelReason: sessionDoc.cancelReason },
+      details: { cancelReason: examDoc.cancelReason },
     });
 
     res.json({
-      message: 'Session cancelled successfully',
-      session: enrichSession(sessionDoc),
+      message: 'Exam cancelled successfully',
+      session: enrichExam(examDoc), // key 'session' is preserved in JSON payload to match client-side parse expectations
       notified: notificationResult.notified,
       recipients: notificationResult.recipients,
       cleanup: cleanupResult,
@@ -397,24 +397,24 @@ exports.cancelSession = async (req, res) => {
   }
 };
 
-exports.deleteSession = async (req, res) => {
+exports.deleteExam = async (req, res) => {
   try {
-    const sessionDoc = await Session.findById(req.params.id);
-    if (!sessionDoc) {
-      return res.status(404).json({ message: 'Session not found' });
+    const examDoc = await Exam.findById(req.params.id);
+    if (!examDoc) {
+      return res.status(404).json({ message: 'Exam not found' });
     }
 
-    const cleanupResult = await cleanupSessionRelatedData(sessionDoc);
+    const cleanupResult = await cleanupExamRelatedData(examDoc);
 
     const notificationResult = await notifyAssignedPeople({
-      session: sessionDoc,
-      type: sessionDoc.status === 'cancelled' ? 'cancelled' : 'deleted',
-      details: { cancelReason: sessionDoc.cancelReason || 'Session removed from timetable.' },
+      session: examDoc,
+      type: examDoc.status === 'cancelled' ? 'cancelled' : 'deleted',
+      details: { cancelReason: examDoc.cancelReason || 'Exam removed from timetable.' },
     });
 
-    await Session.findByIdAndDelete(req.params.id);
+    await Exam.findByIdAndDelete(req.params.id);
     res.json({
-      message: 'Session deleted successfully',
+      message: 'Exam deleted successfully',
       notified: notificationResult.notified,
       recipients: notificationResult.recipients,
       cleanup: cleanupResult,
@@ -424,28 +424,28 @@ exports.deleteSession = async (req, res) => {
   }
 };
 
-exports.upsertSession = async (req, res) => {
+exports.upsertExam = async (req, res) => {
   const { date, courseCode, day, session, courseName, department } = req.body;
   if (!date || !courseCode) {
     return res.status(400).json({ error: 'date and courseCode are required' });
   }
   try {
-    const updated = await Session.findOneAndUpdate(
+    const updated = await Exam.findOneAndUpdate(
       { date, courseCode },
       { day, session, courseName, department },
       { upsert: true, new: true }
     );
     res.json(updated);
   } catch (err) {
-    res.status(500).json({ error: 'Failed to update session' });
+    res.status(500).json({ error: 'Failed to update exam' });
   }
 };
 
-exports.getSessionCount = async (req, res) => {
+exports.getExamCount = async (req, res) => {
   try {
-    const sessionCount = await Session.countDocuments({});
-    res.json({ sessionCount });
+    const examCount = await Exam.countDocuments({});
+    res.json({ examCount });
   } catch (error) {
-    res.status(500).json({ message: 'Server error fetching session count.' });
+    res.status(500).json({ message: 'Server error fetching exam count.' });
   }
 };

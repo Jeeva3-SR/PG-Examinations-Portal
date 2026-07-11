@@ -251,6 +251,9 @@ function normalizeSessionsForCommit(sessions) {
   });
 }
 
+const formatExamRecord = formatSessionRecord;
+const normalizeExamsForCommit = normalizeSessionsForCommit;
+
 module.exports = {
   specializationMap,
   courseMap,
@@ -258,10 +261,12 @@ module.exports = {
   extractSessionAndDay,
   parseCourseInfo,
   formatSessionRecord,
+  formatExamRecord,
   buildExtractedCourses,
   parseExcelFile,
   parseCsvFile,
   getFileCategory,
   parseTimetableFile,
   normalizeSessionsForCommit,
+  normalizeExamsForCommit,
 };

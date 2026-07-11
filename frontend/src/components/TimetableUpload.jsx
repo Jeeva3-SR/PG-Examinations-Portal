@@ -4,7 +4,7 @@ import api from '../lib/api';
 const ACCEPTED_EXTENSIONS = ['xlsx', 'xls', 'csv'];
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
-const emptySession = () => ({
+const emptyExam = () => ({
   date: '',
   day: '',
   session: 'FN',
@@ -28,13 +28,13 @@ const TimetableUpload = ({ onUploadSuccess, departmentOptions = [] }) => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [committing, setCommitting] = useState(false);
-  const [previewSessions, setPreviewSessions] = useState([]);
+  const [previewExams, setPreviewExams] = useState([]);
   const [extractedCourses, setExtractedCourses] = useState([]);
   const [sourceType, setSourceType] = useState('');
   const fileInputRef = useRef(null);
 
   const resetPreview = () => {
-    setPreviewSessions([]);
+    setPreviewExams([]);
     setExtractedCourses([]);
     setSourceType('');
   };
@@ -99,23 +99,23 @@ const TimetableUpload = ({ onUploadSuccess, departmentOptions = [] }) => {
     try {
       const formData = new FormData();
       formData.append('file', file);
-      const response = await api.post('/api/sessions/upload/preview', formData, {
+      const response = await api.post('/api/exams/upload/preview', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
         timeout: 120000,
       });
 
-      const sessions = (response.data.sessions || []).map((session) => ({
-        ...session,
-        date: toDateInputValue(session.date),
-        department: session.department || '',
-        needsReview: session.needsReview || !session.courseCode || !session.courseName || !session.department,
+      const exams = (response.data.sessions || []).map((exam) => ({
+        ...exam,
+        date: toDateInputValue(exam.date),
+        department: exam.department || '',
+        needsReview: exam.needsReview || !exam.courseCode || !exam.courseName || !exam.department,
       }));
 
-      setPreviewSessions(sessions);
+      setPreviewExams(exams);
       setExtractedCourses(response.data.extractedCourses || []);
       setSourceType(response.data.sourceType || '');
       setSuccess(
-        `Extracted ${response.data.count} session(s) from ${response.data.sourceType || 'file'}. Review below and edit if needed before committing.`
+        `Extracted ${response.data.count} exam(s) from ${response.data.sourceType || 'file'}. Review below and edit if needed before committing.`
       );
     } catch (err) {
       const errorMessage = err.response?.data?.error
@@ -130,8 +130,8 @@ const TimetableUpload = ({ onUploadSuccess, departmentOptions = [] }) => {
     }
   };
 
-  const handleSessionChange = (index, field, value) => {
-    setPreviewSessions((prev) => {
+  const handleExamChange = (index, field, value) => {
+    setPreviewExams((prev) => {
       const updated = [...prev];
       updated[index] = {
         ...updated[index],
@@ -149,21 +149,21 @@ const TimetableUpload = ({ onUploadSuccess, departmentOptions = [] }) => {
   };
 
   const handleAddRow = () => {
-    setPreviewSessions((prev) => [...prev, emptySession()]);
+    setPreviewExams((prev) => [...prev, emptyExam()]);
   };
 
   const handleRemoveRow = (index) => {
-    setPreviewSessions((prev) => prev.filter((_, i) => i !== index));
+    setPreviewExams((prev) => prev.filter((_, i) => i !== index));
   };
 
   const handleCommit = async () => {
-    if (previewSessions.length === 0) {
-      setError('No sessions to commit. Extract a timetable first.');
+    if (previewExams.length === 0) {
+      setError('No exams to commit. Extract a timetable first.');
       return;
     }
 
-    const invalid = previewSessions.find(
-      (s) => !s.date || !s.session || !s.courseCode?.trim() || !s.courseName?.trim() || !s.specialization?.trim() || !s.department?.trim()
+    const invalid = previewExams.find(
+      (e) => !e.date || !e.session || !e.courseCode?.trim() || !e.courseName?.trim() || !e.specialization?.trim() || !e.department?.trim()
     );
     if (invalid) {
       setError('Please fill in date, session, course code, course name, specialization, and department for all rows before committing.');
@@ -171,14 +171,14 @@ const TimetableUpload = ({ onUploadSuccess, departmentOptions = [] }) => {
     }
 
     const seen = new Set();
-    const duplicateRow = previewSessions.find((session) => {
-      const key = `${session.date}|${session.session}|${session.courseCode.trim().toUpperCase()}|${session.department.trim()}`;
+    const duplicateRow = previewExams.find((exam) => {
+      const key = `${exam.date}|${exam.session}|${exam.courseCode.trim().toUpperCase()}|${exam.department.trim()}`;
       if (seen.has(key)) return true;
       seen.add(key);
       return false;
     });
     if (duplicateRow) {
-      setError('This session entity is already present in the list. Same date, session slot, department, and course code cannot be duplicated.');
+      setError('This exam entity is already present in the list. Same date, session slot, department, and course code cannot be duplicated.');
       return;
     }
 
@@ -187,20 +187,20 @@ const TimetableUpload = ({ onUploadSuccess, departmentOptions = [] }) => {
     setSuccess('');
 
     try {
-      const payload = previewSessions.map((session) => ({
-        date: new Date(session.date).toISOString(),
-        day: session.day || new Date(session.date).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }),
-        session: session.session,
-        courseCode: session.courseCode.trim().toUpperCase(),
-        courseName: session.courseName.trim(),
-        specialization: session.specialization.trim(),
-        department: session.department.trim(),
+      const payload = previewExams.map((exam) => ({
+        date: new Date(exam.date).toISOString(),
+        day: exam.day || new Date(exam.date).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }),
+        session: exam.session,
+        courseCode: exam.courseCode.trim().toUpperCase(),
+        courseName: exam.courseName.trim(),
+        specialization: exam.specialization.trim(),
+        department: exam.department.trim(),
       }));
 
-      const response = await api.post('/api/sessions/upload/commit', { sessions: payload });
-      setSuccess(`Timetable committed successfully! ${response.data.count} sessions saved.`);
+      const response = await api.post('/api/exams/upload/commit', { sessions: payload });
+      setSuccess(`Timetable committed successfully! ${response.data.count} exams saved.`);
       setFile(null);
-      setPreviewSessions([]);
+      setPreviewExams([]);
       setExtractedCourses([]);
       setSourceType('');
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -308,7 +308,7 @@ const TimetableUpload = ({ onUploadSuccess, departmentOptions = [] }) => {
         </div>
       )}
 
-      {previewSessions.length > 0 && (
+      {previewExams.length > 0 && (
         <div className="mt-6 p-4 bg-white border border-gray-200 rounded-lg">
           <div className="flex items-center justify-between mb-4">
             <h4 className="text-md font-semibold text-slate-900">Review & Edit Before Commit</h4>
@@ -336,32 +336,32 @@ const TimetableUpload = ({ onUploadSuccess, departmentOptions = [] }) => {
                 </tr>
               </thead>
               <tbody>
-                {previewSessions.map((session, index) => (
+                {previewExams.map((exam, index) => (
                   <tr
                     key={`preview-${index}`}
-                    className={session.needsReview ? 'bg-amber-50' : 'bg-white'}
+                    className={exam.needsReview ? 'bg-amber-50' : 'bg-white'}
                   >
                     <td className="px-2 py-2">
                       <input
                         type="date"
-                        value={session.date}
-                        onChange={(e) => handleSessionChange(index, 'date', e.target.value)}
+                        value={exam.date}
+                        onChange={(e) => handleExamChange(index, 'date', e.target.value)}
                         className="w-full p-1 border rounded"
                       />
                     </td>
                     <td className="px-2 py-2">
                       <input
                         type="text"
-                        value={session.day}
-                        onChange={(e) => handleSessionChange(index, 'day', e.target.value)}
+                        value={exam.day}
+                        onChange={(e) => handleExamChange(index, 'day', e.target.value)}
                         className="w-full p-1 border rounded"
                         placeholder="Wednesday"
                       />
                     </td>
                     <td className="px-2 py-2">
                       <select
-                        value={session.session}
-                        onChange={(e) => handleSessionChange(index, 'session', e.target.value)}
+                        value={exam.session}
+                        onChange={(e) => handleExamChange(index, 'session', e.target.value)}
                         className="w-full p-1 border rounded"
                       >
                         <option value="FN">FN</option>
@@ -370,8 +370,8 @@ const TimetableUpload = ({ onUploadSuccess, departmentOptions = [] }) => {
                     </td>
                     <td className="px-2 py-2">
                       <select
-                        value={session.department}
-                        onChange={(e) => handleSessionChange(index, 'department', e.target.value)}
+                        value={exam.department}
+                        onChange={(e) => handleExamChange(index, 'department', e.target.value)}
                         className="w-full p-1 border rounded"
                       >
                         <option value="">Select Department</option>
@@ -383,8 +383,8 @@ const TimetableUpload = ({ onUploadSuccess, departmentOptions = [] }) => {
                     <td className="px-2 py-2">
                       <input
                         type="text"
-                        value={session.courseCode}
-                        onChange={(e) => handleSessionChange(index, 'courseCode', e.target.value)}
+                        value={exam.courseCode}
+                        onChange={(e) => handleExamChange(index, 'courseCode', e.target.value)}
                         className="w-full p-1 border rounded"
                         placeholder="CS101"
                       />
@@ -392,8 +392,8 @@ const TimetableUpload = ({ onUploadSuccess, departmentOptions = [] }) => {
                     <td className="px-2 py-2">
                       <input
                         type="text"
-                        value={session.courseName}
-                        onChange={(e) => handleSessionChange(index, 'courseName', e.target.value)}
+                        value={exam.courseName}
+                        onChange={(e) => handleExamChange(index, 'courseName', e.target.value)}
                         className="w-full p-1 border rounded"
                         placeholder="Course name"
                       />
@@ -401,8 +401,8 @@ const TimetableUpload = ({ onUploadSuccess, departmentOptions = [] }) => {
                     <td className="px-2 py-2">
                       <input
                         type="text"
-                        value={session.specialization}
-                        onChange={(e) => handleSessionChange(index, 'specialization', e.target.value)}
+                        value={exam.specialization}
+                        onChange={(e) => handleExamChange(index, 'specialization', e.target.value)}
                         className="w-full p-1 border rounded"
                         placeholder="Specialization"
                       />

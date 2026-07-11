@@ -19,7 +19,7 @@ app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
 // Routes
-app.use('/api/sessions', require('./routes/sessionRoutes'));
+app.use('/api/exams', require('./routes/examRoutes'));
 app.use('/api/courses', require('./routes/courseRoutes'));
 app.use('/api/faculty', require('./routes/facultyRoutes'));
 app.use('/api/duties', require('./routes/dutyRoutes'));
@@ -97,7 +97,61 @@ app.use((req, res) => {
 // Connect to MongoDB
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/exam-management';
 mongoose.connect(MONGODB_URI)
-  .then(() => console.log('Connected to MongoDB'))
+  .then(async () => {
+    console.log('Connected to MongoDB');
+    try {
+      const db = mongoose.connection.db;
+      const collections = await db.listCollections().toArray();
+      const collectionNames = collections.map(c => c.name);
+
+      // 1. Rename collection 'sessions' to 'exams'
+      if (collectionNames.includes('sessions')) {
+        if (collectionNames.includes('exams')) {
+          // Check if exams is empty
+          const examCount = await db.collection('exams').countDocuments();
+          if (examCount === 0) {
+            console.log('[MIGRATION] Dropping empty auto-created "exams" collection...');
+            await db.collection('exams').drop();
+            console.log('[MIGRATION] Renaming collection "sessions" to "exams"...');
+            await db.collection('sessions').rename('exams');
+            console.log('[MIGRATION] Renamed collection "sessions" to "exams" successfully.');
+          } else {
+            console.log('[MIGRATION] "exams" collection already has data. Skipping rename.');
+          }
+        } else {
+          console.log('[MIGRATION] Renaming collection "sessions" to "exams"...');
+          await db.collection('sessions').rename('exams');
+          console.log('[MIGRATION] Renamed collection "sessions" to "exams" successfully.');
+        }
+      }
+
+      // 2. Rename field 'sessionRef' to 'examRef' in 'studentinputs'
+      if (collectionNames.includes('studentinputs')) {
+        console.log('[MIGRATION] Checking studentinputs for field rename...');
+        const updateResult = await db.collection('studentinputs').updateMany(
+          { sessionRef: { $exists: true } },
+          { $rename: { sessionRef: 'examRef' } }
+        );
+        if (updateResult.modifiedCount > 0) {
+          console.log(`[MIGRATION] Renamed sessionRef to examRef in ${updateResult.modifiedCount} studentinputs documents.`);
+        }
+      }
+
+      // 3. Rename field 'session' to 'exam' in 'seatings'
+      if (collectionNames.includes('seatings')) {
+        console.log('[MIGRATION] Checking seatings for field rename...');
+        const updateResult = await db.collection('seatings').updateMany(
+          { session: { $exists: true } },
+          { $rename: { session: 'exam' } }
+        );
+        if (updateResult.modifiedCount > 0) {
+          console.log(`[MIGRATION] Renamed session to exam in ${updateResult.modifiedCount} seatings documents.`);
+        }
+      }
+    } catch (migErr) {
+      console.error('[MIGRATION] Database migration error:', migErr);
+    }
+  })
   .catch(err => console.error('MongoDB connection error:', err));
 
 // Start server

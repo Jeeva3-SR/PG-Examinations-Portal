@@ -18,7 +18,7 @@ router.delete('/:id', ctrl.deleteDuty);
 router.get('/range', ctrl.getByRange);
 
 // Auto-generate duties for a session
-router.post('/generate/:sessionId', ctrl.generate);
+router.post('/generate/:examId', ctrl.generate);
 
 // Get distinct dates and sessions
 router.get('/dates', ctrl.getDates);

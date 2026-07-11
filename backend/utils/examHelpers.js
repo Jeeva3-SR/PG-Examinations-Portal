@@ -1,6 +1,6 @@
-const Session = require('../models/Session');
+const Exam = require('../models/Exam');
 
-const DUPLICATE_MESSAGE = 'This session entity is already present. Same date, session slot, department, and course code cannot be duplicated.';
+const DUPLICATE_MESSAGE = 'This exam entity is already present. Same date, session slot, department, and course code cannot be duplicated.';
 
 function formatDateKey(date) {
   const d = new Date(date);
@@ -19,13 +19,13 @@ function normalizeDepartment(department) {
   return String(department || '').trim();
 }
 
-function parseSessionDate(dateInput) {
+function parseExamDate(dateInput) {
   if (!dateInput) return null;
   const key = String(dateInput).split('T')[0];
   return new Date(`${key}T00:00:00.000Z`);
 }
 
-function buildSessionKey(date, session, courseCode, department) {
+function buildExamKey(date, session, courseCode, department) {
   return `${formatDateKey(date)}|${session}|${String(courseCode).trim().toUpperCase()}|${normalizeDepartment(department)}`;
 }
 
@@ -37,16 +37,16 @@ function getTodayKey() {
   return `${year}-${month}-${day}`;
 }
 
-function getSessionDisplayStatus(session) {
-  if (session.status === 'cancelled') return 'cancelled';
-  if (session.rescheduleType === 'prepone' || session.rescheduleType === 'postpone') return 'rescheduled';
-  const sessionKey = formatDateKey(session.date);
+function getExamDisplayStatus(exam) {
+  if (exam.status === 'cancelled') return 'cancelled';
+  if (exam.rescheduleType === 'prepone' || exam.rescheduleType === 'postpone') return 'rescheduled';
+  const examKey = formatDateKey(exam.date);
   const todayKey = getTodayKey();
-  if (sessionKey < todayKey) return 'completed';
+  if (examKey < todayKey) return 'completed';
   return 'active';
 }
 
-async function findDuplicateSession({ date, session, courseCode, department, excludeId }) {
+async function findDuplicateExam({ date, session, courseCode, department, excludeId }) {
   const { start, end } = getUtcDayBounds(date);
   const normalizedDepartment = normalizeDepartment(department);
   const query = {
@@ -59,19 +59,19 @@ async function findDuplicateSession({ date, session, courseCode, department, exc
   if (excludeId) {
     query._id = { $ne: excludeId };
   }
-  return Session.findOne(query);
+  return Exam.findOne(query);
 }
 
-function findDuplicatesInBatch(sessions) {
+function findDuplicatesInBatch(exams) {
   const seen = new Set();
   const duplicates = [];
 
-  for (const session of sessions) {
-    const key = buildSessionKey(
-      session.date,
-      session.session,
-      session.courseCode,
-      session.department
+  for (const exam of exams) {
+    const key = buildExamKey(
+      exam.date,
+      exam.session,
+      exam.courseCode,
+      exam.department
     );
     if (seen.has(key)) {
       duplicates.push(key);
@@ -91,11 +91,11 @@ function inferRescheduleType(oldDate, newDate) {
   return null;
 }
 
-function enrichSession(sessionDoc) {
-  const session = sessionDoc.toObject ? sessionDoc.toObject() : { ...sessionDoc };
-  session.department = normalizeDepartment(session.department);
-  session.displayStatus = getSessionDisplayStatus(session);
-  return session;
+function enrichExam(examDoc) {
+  const exam = examDoc.toObject ? examDoc.toObject() : { ...examDoc };
+  exam.department = normalizeDepartment(exam.department);
+  exam.displayStatus = getExamDisplayStatus(exam);
+  return exam;
 }
 
 module.exports = {
@@ -103,12 +103,12 @@ module.exports = {
   formatDateKey,
   getUtcDayBounds,
   normalizeDepartment,
-  parseSessionDate,
-  buildSessionKey,
+  parseExamDate,
+  buildExamKey,
   getTodayKey,
-  getSessionDisplayStatus,
-  findDuplicateSession,
+  getExamDisplayStatus,
+  findDuplicateExam,
   findDuplicatesInBatch,
   inferRescheduleType,
-  enrichSession,
+  enrichExam,
 };

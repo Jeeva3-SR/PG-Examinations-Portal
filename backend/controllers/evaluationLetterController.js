@@ -1,5 +1,5 @@
 const Faculty = require('../models/Faculty');
-const Session = require('../models/Session');
+const Exam = require('../models/Exam');
 const ForwardedEvaluationLetter = require('../models/ForwardedEvaluationLetter');
 const QPOrder = require('../models/QPOrder');
 

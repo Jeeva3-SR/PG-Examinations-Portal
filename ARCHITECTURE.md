@@ -14,7 +14,7 @@ A concise architecture overview and diagram for the PG Examinations Portal repos
 ## Major folders & responsibilities
 - `frontend/` — React SPA (pages, components, assets, tailwind + helpers). Responsible for the UI and calling backend APIs.
 - `backend/` — Express server:
-  - `models/` — Mongoose models (User, Session, Seating, Course, Faculty, etc.).
+  - `models/` — Mongoose models (User, Exam, Seating, Course, Faculty, etc.).
   - `routes/` — Express routes for domain endpoints.
   - `middleware/` — e.g., `auth.js` for protecting routes.
   - `scripts/` and `seed/` — seeders and utilities (create initial users, coordinator, rooms, etc.).

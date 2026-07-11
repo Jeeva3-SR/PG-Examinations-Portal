@@ -13,14 +13,14 @@ const parseCount = (value) => {
 const StudentInput = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const sessionRef = searchParams.get('sessionId') || '';
-  const [sessions, setSessions] = useState([]);
+  const examRef = searchParams.get('examId') || '';
+  const [exams, setExams] = useState([]);
   const [courses, setCourses] = useState([]);
   const [specializations, setSpecializations] = useState([]);
   const [selectedSpecialization, setSelectedSpecialization] = useState(searchParams.get('specialization') || '');
   const [selectedCourseCode, setSelectedCourseCode] = useState(searchParams.get('courseCode') || '');
   const [selectedCourseName, setSelectedCourseName] = useState(searchParams.get('courseName') || '');
-  const [selectedSession, setSelectedSession] = useState(null);
+  const [selectedExam, setSelectedExam] = useState(null);
   const [formData, setFormData] = useState({
     cegRegular: '',
     cegArrear: '',
@@ -37,17 +37,17 @@ const StudentInput = () => {
   const [uploadingField, setUploadingField] = useState(null);
 
   useEffect(() => {
-    fetchSessions();
+    fetchExams();
     fetchCourses();
     fetchEntries();
-    if (sessionRef) {
-      fetchExistingEntry(sessionRef);
+    if (examRef) {
+      fetchExistingEntry(examRef);
     }
   }, []);
 
-  const fetchExistingEntry = async (sessionId) => {
+  const fetchExistingEntry = async (examId) => {
     try {
-      const res = await api.get(`/api/student-inputs/by-session/${sessionId}`);
+      const res = await api.get(`/api/student-inputs/by-exam/${examId}`);
       if (res.data) {
         const entry = res.data;
         setEditingId(entry._id);
@@ -67,23 +67,23 @@ const StudentInput = () => {
   };
 
   useEffect(() => {
-    if (sessions.length > 0) {
-      const uniqueSpecializations = [...new Set([...sessions.map(session => session.specialization), 'M.E'])];
+    if (exams.length > 0) {
+      const uniqueSpecializations = [...new Set([...exams.map(exam => exam.specialization), 'M.E'])];
       setSpecializations(uniqueSpecializations);
     }
-  }, [sessions]);
+  }, [exams]);
 
   useEffect(() => {
     if (selectedCourseCode) {
       const course = courses.find(c => c.courseCode === selectedCourseCode);
       if (course) setSelectedCourseName(course.courseName);
-      const session = sessions.find(s => s.courseCode === selectedCourseCode);
-      setSelectedSession(session || null);
+      const exam = exams.find(e => e.courseCode === selectedCourseCode);
+      setSelectedExam(exam || null);
     } else {
       setSelectedCourseName('');
-      setSelectedSession(null);
+      setSelectedExam(null);
     }
-  }, [selectedCourseCode, courses, sessions]);
+  }, [selectedCourseCode, courses, exams]);
 
   useEffect(() => {
     const cegRegular = parseInt(formData.cegRegular) || 0;
@@ -103,12 +103,12 @@ const StudentInput = () => {
     }));
   }, [formData.cegRegular, formData.cegArrear, formData.mitRegular, formData.mitArrear]);
 
-  const fetchSessions = async () => {
+  const fetchExams = async () => {
     try {
-      const response = await api.get('/api/sessions');
-      setSessions(response.data);
+      const response = await api.get('/api/exams');
+      setExams(response.data);
     } catch (error) {
-      console.error('Error fetching sessions:', error);
+      console.error('Error fetching exams:', error);
     }
   };
 
@@ -168,7 +168,7 @@ const StudentInput = () => {
     try {
       const res = await api.patch(`/api/student-inputs/${uploadModalEntry._id}/upload`, formData);
       setLocalStatuses(prev => ({ ...prev, [field]: 'uploaded' }));
-      setEntries(entries.map(e => e._id === uploadModalEntry._id ? res.data : e));
+      setEntries(entries.map(ent => ent._id === uploadModalEntry._id ? res.data : ent));
     } catch (error) {
       console.error('Upload error:', error);
       alert('Upload failed: ' + (error.response?.data?.message || error.message));
@@ -181,7 +181,7 @@ const StudentInput = () => {
     try {
       const res = await api.patch(`/api/student-inputs/${uploadModalEntry._id}/status`, { field, status });
       setLocalStatuses(prev => ({ ...prev, [field]: status }));
-      setEntries(entries.map(e => e._id === uploadModalEntry._id ? res.data : e));
+      setEntries(entries.map(ent => ent._id === uploadModalEntry._id ? res.data : ent));
     } catch (error) {
       console.error('Error updating status:', error);
     }
@@ -225,9 +225,9 @@ const StudentInput = () => {
       total,
       totalRegular,
       totalArrear,
-      date: selectedSession?.date || '',
-      session: selectedSession?.session || '',
-      sessionRef: sessionRef || undefined
+      date: selectedExam?.date || '',
+      session: selectedExam?.session || '', // Note: keep session representing FN/AN slot
+      examRef: examRef || undefined
     };
 
     try {
@@ -255,7 +255,7 @@ const StudentInput = () => {
         totalRegular: 0,
         totalArrear: 0
       });
-      setSelectedSession(null);
+      setSelectedExam(null);
     } catch (error) {
       console.error('Error saving entry:', error);
       alert(error.message || 'Failed to save entry. Please try again.');
@@ -444,12 +444,12 @@ const StudentInput = () => {
         </m.form>
 
         {/* Dynamic Data Table */}
-        <m.div
-          initial={{ opacity: 0, y: 15 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2, duration: 0.4 }}
-        >
-          {entries.length > 0 && (
+        {entries.length > 0 && (
+          <m.div
+            initial={{ opacity: 0, y: 15 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.2, duration: 0.4 }}
+          >
             <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
               <div className="px-6 py-4 border-b border-slate-200 bg-slate-50/70">
                 <h2 className="text-base font-semibold text-slate-900">Submitted Entries</h2>
@@ -519,8 +519,8 @@ const StudentInput = () => {
                 </table>
               </div>
             </div>
-          )}
-        </m.div>
+          </m.div>
+        )}
       </div>
 
       {/* Upload Matrix Dialog Modal */}
@@ -617,7 +617,7 @@ const StudentInput = () => {
             <div className="p-4 bg-slate-50 border-t border-slate-200">
               {allFieldsDone() ? (
                 <button
-                  onClick={() => { setUploadModalEntry(null); navigate(`/dashboard/seating-plan?entryId=${uploadModalEntry._id}`); }}
+                  onClick={() => { setUploadModalEntry(null); navigate(`/faculty/coordinator/seating-plan?entryId=${uploadModalEntry._id}`); }}
                   className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-sm font-semibold rounded-lg shadow-md transition-colors"
                 >
                   Generate Seating Layout

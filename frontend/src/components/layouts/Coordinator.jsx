@@ -4,7 +4,7 @@ import { Outlet } from 'react-router-dom';
 const menuItems = [
   { path: '/dashboard', label: 'Dashboard', icon: '🏠' },
   { path: '/student-input', label: 'Student Input', icon: '👨‍🎓' },
-  { path: '/sessions', label: 'Session Views', icon: '📅' },
+  { path: '/exams', label: 'Exam Management', icon: '📅' },
   { path: '/assign-qpsetter', label: 'Assign QP Setter', icon: '📝' },
   { path: '/subject-assignments', label: 'Subject Assignments', icon: '📚' },
   { path: '/dashboard/all-faculties', label: 'All Faculties', icon: '👨‍🏫' },

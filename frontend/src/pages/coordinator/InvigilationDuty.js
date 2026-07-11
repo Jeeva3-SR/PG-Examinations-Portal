@@ -5,21 +5,23 @@ import { jsPDF } from 'jspdf';
 
 const generateAdvanceClaimLetter = (duty) => {
   const doc = new jsPDF();
-  const pageWidth = doc.internal.pageSize.getWidth();
 
   doc.setFontSize(16);
-  doc.text('Advance Claim Request', pageWidth / 2, 20, { align: 'center' });
+  doc.text('Anna University', 20, 20);
   doc.setFontSize(12);
-  doc.text('Examination Cell', pageWidth / 2, 30, { align: 'center' });
+  doc.text('Department of Computer Science and Engineering', 20, 30);
+  doc.text('Chennai - 600025', 20, 37);
+
+  doc.setFontSize(14);
+  doc.text('Advance Claim Requisition', 20, 55);
 
   doc.setFontSize(10);
-  doc.text(`Faculty Name: ${duty.invigilator.name}`, 20, 50);
-  doc.text(`Department: ${duty.invigilator.department}`, 20, 60);
-  doc.text(`Employee ID: ${duty.invigilator.employeeId}`, 20, 70);
-  doc.text(`Date: ${format(new Date(duty.date), 'MMMM d, yyyy')}`, 20, 80);
-  doc.text(`Session: ${duty.session}`, 20, 90);
-  doc.text(`Room: ${duty.room}`, 20, 100);
-  doc.text(`Course: ${duty.courseCode.courseCode}`, 20, 110);
+  doc.text(`Invigilator Name: ${duty.invigilator.name}`, 20, 70);
+  doc.text(`Designation: ${duty.invigilator.designation}`, 20, 80);
+  doc.text(`Date: ${format(new Date(duty.date), 'MMM d, yyyy')}`, 20, 90);
+  doc.text(`Session: ${duty.session}`, 20, 100);
+  doc.text(`Room: ${duty.room}`, 20, 110);
+  doc.text(`Course: ${duty.courseCode.courseCode}`, 20, 120);
 
   doc.setFontSize(10);
   doc.text('Authorized Signature', 20, 150);
@@ -30,15 +32,15 @@ const generateAdvanceClaimLetter = (duty) => {
 
 const InvigilationDuty = () => {
   const [duties, setDuties] = useState([]);
-  const [sessions, setSessions] = useState([]);
-  const [selectedSession, setSelectedSession] = useState(null);
+  const [exams, setExams] = useState([]);
+  const [selectedExam, setSelectedExam] = useState(null);
   const [dateRange, setDateRange] = useState({
     startDate: format(new Date(), 'yyyy-MM-dd'),
     endDate: format(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), 'yyyy-MM-dd'),
   });
 
   useEffect(() => {
-    fetchSessions();
+    fetchExams();
   }, []);
 
   useEffect(() => {
@@ -47,12 +49,12 @@ const InvigilationDuty = () => {
     }
   }, [dateRange]);
 
-  const fetchSessions = async () => {
+  const fetchExams = async () => {
     try {
-      const response = await api.get('/api/sessions');
-      setSessions(response.data);
+      const response = await api.get('/api/exams');
+      setExams(response.data);
     } catch (error) {
-      console.error('Error fetching sessions:', error);
+      console.error('Error fetching exams:', error);
     }
   };
 
@@ -75,15 +77,15 @@ const InvigilationDuty = () => {
     }));
   };
 
-  const handleSessionChange = (e) => {
-    setSelectedSession(e.target.value);
+  const handleExamChange = (e) => {
+    setSelectedExam(e.target.value);
   };
 
   const handleGenerateDuties = async () => {
-    if (!selectedSession) return;
+    if (!selectedExam) return;
 
     try {
-      await api.post(`/api/duties/generate/${selectedSession}`);
+      await api.post(`/api/duties/generate/${selectedExam}`);
       fetchDuties();
     } catch (error) {
       console.error('Error generating duties:', error);
@@ -136,26 +138,26 @@ const InvigilationDuty = () => {
 
           <div>
             <label className="block text-sm font-medium text-gray-700">
-              Select Session for Duty Generation
+              Select Exam for Duty Generation
             </label>
             <div className="flex space-x-4">
               <select
-                value={selectedSession || ''}
-                onChange={handleSessionChange}
+                value={selectedExam || ''}
+                onChange={handleExamChange}
                 className="input-field flex-1"
               >
-                <option value="">Select a session</option>
-                {sessions.map((session) => (
-                  <option key={session._id} value={session._id}>
-                    {format(new Date(session.date), 'MMM d, yyyy')} - {session.session} -{' '}
-                    {session.courseCode.courseCode}
+                <option value="">Select an exam</option>
+                {exams.map((exam) => (
+                  <option key={exam._id} value={exam._id}>
+                    {format(new Date(exam.date), 'MMM d, yyyy')} - {exam.session} -{' '}
+                    {exam.courseCode}
                   </option>
                 ))}
               </select>
               <button
                 onClick={handleGenerateDuties}
                 className="btn-primary"
-                disabled={!selectedSession}
+                disabled={!selectedExam}
               >
                 Generate Duties
               </button>
@@ -240,4 +242,4 @@ const InvigilationDuty = () => {
   );
 };
 
-export default InvigilationDuty; 
+export default InvigilationDuty;

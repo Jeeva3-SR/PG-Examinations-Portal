@@ -1,12 +1,12 @@
 const StudentInput = require('../models/StudentInput');
 const SeatingArrangement = require('../models/SeatingArrangement');
 const Duty = require('../models/Duty');
-const { formatDateKey, getUtcDayBounds } = require('./sessionHelpers');
+const { formatDateKey, getUtcDayBounds } = require('./examHelpers');
 
-async function getSessionDeleteImpact(sessionDoc) {
-  const studentInputs = await StudentInput.find({ sessionRef: sessionDoc._id });
+async function getExamDeleteImpact(examDoc) {
+  const studentInputs = await StudentInput.find({ examRef: examDoc._id });
   const entryIds = studentInputs.map((si) => si._id);
-  const { start, end } = getUtcDayBounds(sessionDoc.date);
+  const { start, end } = getUtcDayBounds(examDoc.date);
 
   const seatingCount = await SeatingArrangement.countDocuments(
     entryIds.length > 0
@@ -14,23 +14,23 @@ async function getSessionDeleteImpact(sessionDoc) {
           $or: [
             { entryRef: { $in: entryIds } },
             {
-              courseCode: sessionDoc.courseCode,
-              session: sessionDoc.session,
+              courseCode: examDoc.courseCode,
+              session: examDoc.session,
               date: { $gte: start, $lte: end },
             },
           ],
         }
       : {
-          courseCode: sessionDoc.courseCode,
-          session: sessionDoc.session,
+          courseCode: examDoc.courseCode,
+          session: examDoc.session,
           date: { $gte: start, $lte: end },
         }
   );
 
-  const dateKey = formatDateKey(sessionDoc.date);
+  const dateKey = formatDateKey(examDoc.date);
   const dutyCount = await Duty.countDocuments({
     date: dateKey,
-    session: sessionDoc.session,
+    session: examDoc.session,
   });
 
   const hasStudents = studentInputs.length > 0;
@@ -48,12 +48,12 @@ async function getSessionDeleteImpact(sessionDoc) {
   };
 }
 
-async function cleanupSessionRelatedData(sessionDoc) {
-  const impact = await getSessionDeleteImpact(sessionDoc);
-  const studentInputs = await StudentInput.find({ sessionRef: sessionDoc._id });
+async function cleanupExamRelatedData(examDoc) {
+  const impact = await getExamDeleteImpact(examDoc);
+  const studentInputs = await StudentInput.find({ examRef: examDoc._id });
   const entryIds = studentInputs.map((si) => si._id);
-  const { start, end } = getUtcDayBounds(sessionDoc.date);
-  const dateKey = formatDateKey(sessionDoc.date);
+  const { start, end } = getUtcDayBounds(examDoc.date);
+  const dateKey = formatDateKey(examDoc.date);
 
   let seatingDeleted = 0;
   if (entryIds.length > 0) {
@@ -62,8 +62,8 @@ async function cleanupSessionRelatedData(sessionDoc) {
   }
 
   const byCourse = await SeatingArrangement.deleteMany({
-    courseCode: sessionDoc.courseCode,
-    session: sessionDoc.session,
+    courseCode: examDoc.courseCode,
+    session: examDoc.session,
     date: { $gte: start, $lte: end },
   });
   seatingDeleted += byCourse.deletedCount;
@@ -72,7 +72,7 @@ async function cleanupSessionRelatedData(sessionDoc) {
   if (impact.hasSeating || impact.hasDuties) {
     const dutyResult = await Duty.deleteMany({
       date: dateKey,
-      session: sessionDoc.session,
+      session: examDoc.session,
     });
     dutiesDeleted = dutyResult.deletedCount;
   }
@@ -85,6 +85,6 @@ async function cleanupSessionRelatedData(sessionDoc) {
 }
 
 module.exports = {
-  getSessionDeleteImpact,
-  cleanupSessionRelatedData,
+  getExamDeleteImpact,
+  cleanupExamRelatedData,
 };

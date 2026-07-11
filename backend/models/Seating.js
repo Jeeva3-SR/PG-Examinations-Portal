@@ -5,9 +5,9 @@ const seatingSchema = new mongoose.Schema({
     type: String,
     required: true
   },
-  session: {
+  exam: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'Session',
+    ref: 'Exam',
     required: true
   },
   courseCode: {
@@ -28,7 +28,7 @@ const seatingSchema = new mongoose.Schema({
   timestamps: true
 });
 
-// Compound index for room and session
-seatingSchema.index({ roomNo: 1, session: 1 });
+// Compound index for room and exam
+seatingSchema.index({ roomNo: 1, exam: 1 });
 
-module.exports = mongoose.model('Seating', seatingSchema); 
+module.exports = mongoose.model('Seating', seatingSchema);

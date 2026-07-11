@@ -8,7 +8,7 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 
 router.get('/', ctrl.getAllInputs);
 router.post('/', ctrl.addInput);
 router.get('/range', ctrl.getInputsByRange);
-router.get('/by-session/:sessionId', ctrl.getInputBySession);
+router.get('/by-exam/:examId', ctrl.getInputByExam);
 router.get('/specialization/:specialization', ctrl.getInputsBySpecialization);
 router.put('/:id', ctrl.updateInput);
 router.patch('/:id/status', ctrl.updateStatus);

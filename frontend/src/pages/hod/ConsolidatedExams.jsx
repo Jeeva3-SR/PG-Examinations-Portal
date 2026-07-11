@@ -1,38 +1,38 @@
 import React, { useEffect, useState } from 'react';
 import api from '../../lib/api';
 
-const ConsolidatedSessions = () => {
+const ConsolidatedExams = () => {
   const [consolidatedData, setConsolidatedData] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const fetchData = async () => {
       try {
-        // Fetch both student inputs and sessions
-        const [studentInputsRes, sessionsRes] = await Promise.all([
+        // Fetch both student inputs and exams
+        const [studentInputsRes, examsRes] = await Promise.all([
           api.get('/api/student-inputs'),
-          api.get('/api/sessions')
+          api.get('/api/exams')
         ]);
 
         const studentInputs = studentInputsRes.data;
-        const sessions = sessionsRes.data;
+        const exams = examsRes.data;
 
-        // Create a map of sessions for quick lookup
-        const sessionMap = new Map();
-        sessions.forEach(session => {
-          const key = `${session.courseCode}-${session.specialization}`;
-          sessionMap.set(key, session);
+        // Create a map of exams for quick lookup
+        const examMap = new Map();
+        exams.forEach(exam => {
+          const key = `${exam.courseCode}-${exam.specialization}`;
+          examMap.set(key, exam);
         });
 
         // Combine the data
         const consolidated = studentInputs.map(input => {
-          const sessionKey = `${input.courseCode}-${input.specialization}`;
-          const session = sessionMap.get(sessionKey);
+          const examKey = `${input.courseCode}-${input.specialization}`;
+          const exam = examMap.get(examKey);
           
           return {
             id: input._id,
-            date: session ? new Date(session.date).toLocaleDateString('en-GB') : input.date,
-            session: session ? session.session : input.session,
+            date: exam ? new Date(exam.date).toLocaleDateString('en-GB') : input.date,
+            session: exam ? exam.session : input.session,
             specialization: input.specialization,
             courseCode: input.courseCode,
             courseName: input.courseName,
@@ -40,7 +40,7 @@ const ConsolidatedSessions = () => {
           };
         });
 
-        // Sort by date and session
+        // Sort by date and session (FN/AN slot)
         consolidated.sort((a, b) => {
           const dateA = new Date(a.date.split('/').reverse().join('-'));
           const dateB = new Date(b.date.split('/').reverse().join('-'));
@@ -71,7 +71,7 @@ const ConsolidatedSessions = () => {
 
   return (
     <div>
-      <h1 className="text-2xl font-bold mb-6">Consolidated Sessions</h1>
+      <h1 className="text-2xl font-bold mb-6">Consolidated Exams</h1>
       <div className="bg-white rounded-lg shadow overflow-hidden">
         <table className="min-w-full divide-y divide-gray-200">
           <thead className="bg-gray-50">
@@ -97,28 +97,36 @@ const ConsolidatedSessions = () => {
             </tr>
           </thead>
           <tbody className="bg-white divide-y divide-gray-200">
-            {consolidatedData.map((session) => (
-              <tr key={session.id} className="hover:bg-gray-50">
-                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                  {session.date}
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                  {session.session}
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                  {session.specialization}
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                  {session.courseCode}
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                  {session.courseName}
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                  {session.totalCEG}
+            {consolidatedData.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="px-6 py-4 text-center text-sm text-gray-500">
+                  No consolidated exam records found.
                 </td>
               </tr>
-            ))}
+            ) : (
+              consolidatedData.map((exam) => (
+                <tr key={exam.id} className="hover:bg-gray-50">
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                    {exam.date}
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                    {exam.session}
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                    {exam.specialization}
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                    {exam.courseCode}
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                    {exam.courseName}
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                    {exam.totalCEG}
+                  </td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>
@@ -126,4 +134,4 @@ const ConsolidatedSessions = () => {
   );
 };
 
-export default ConsolidatedSessions; 
+export default ConsolidatedExams;

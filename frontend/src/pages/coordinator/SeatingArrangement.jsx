@@ -55,7 +55,7 @@ const SeatingArrangement = () => {
 
   useEffect(() => {
     fetchRooms();
-    fetchSessionDates();
+    fetchExamDates();
   }, []);
 
   const fetchRooms = async () => {
@@ -67,17 +67,17 @@ const SeatingArrangement = () => {
     }
   };
 
-  const fetchSessionDates = async () => {
+  const fetchExamDates = async () => {
     try {
-      // Fetch all sessions from the backend
-      const response = await api.get('/api/sessions');
-      // Extract unique dates from the session objects
-      const sessions = response.data;
+      // Fetch all exams from the backend
+      const response = await api.get('/api/exams');
+      // Extract unique dates from the exam objects
+      const exams = response.data;
       const uniqueDatesSet = new Set();
-      sessions.forEach(session => {
-        if (session.date) {
+      exams.forEach(exam => {
+        if (exam.date) {
           // Normalize to ISO date string (yyyy-mm-dd)
-          const dateStr = new Date(session.date).toISOString().split('T')[0];
+          const dateStr = new Date(exam.date).toISOString().split('T')[0];
           uniqueDatesSet.add(dateStr);
         }
       });
@@ -85,7 +85,7 @@ const SeatingArrangement = () => {
       const uniqueDates = Array.from(uniqueDatesSet).sort();
       setSessionDates(uniqueDates);
     } catch (error) {
-      setError('Failed to fetch session dates');
+      setError('Failed to fetch exam dates');
     }
   };
 
