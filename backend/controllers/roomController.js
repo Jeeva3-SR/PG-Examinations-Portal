@@ -82,7 +82,7 @@ exports.getRoomLayout = async (req, res) => {
 // Save a new layout version (and update Room's calculated capacity)
 exports.saveRoomLayout = async (req, res) => {
   try {
-    const { elements, gridRows, gridCols, rowLabels, colLabels, startRowLabel, startColLabel } = req.body;
+    const { elements, gridRows, gridCols, rowLabels, colLabels, startRowLabel, startColLabel, rowLabelOrder, colLabelOrder } = req.body;
     const roomId = req.params.id;
 
     const room = await Room.findById(roomId);
@@ -114,7 +114,11 @@ exports.saveRoomLayout = async (req, res) => {
       rowLabels: rowLabels || [],
       colLabels: colLabels || [],
       startRowLabel: startRowLabel || 'A',
-      startColLabel: startColLabel || '1'
+      startColLabel: startColLabel || '1',
+      rowLabelOrder: rowLabelOrder || 'asc',
+      colLabelOrder: colLabelOrder || 'asc',
+      modifiedBy: req.user ? req.user.name : 'System',
+      modifiedByUserId: req.user ? req.user.userId : 'System'
     });
 
     const savedLayout = await newLayout.save();
@@ -153,8 +157,10 @@ exports.restoreRoomLayoutVersion = async (req, res) => {
     // Mark all versions as not current
     await RoomLayout.updateMany({ room: roomId }, { isCurrent: false });
 
-    // Set restored version to current
+    // Set restored version to current and update who restored it
     layout.isCurrent = true;
+    layout.modifiedBy = req.user ? req.user.name : 'System';
+    layout.modifiedByUserId = req.user ? req.user.userId : 'System';
     const savedLayout = await layout.save();
 
     // Update room calculated capacity
@@ -179,7 +185,7 @@ exports.getTemplates = async (req, res) => {
 // Save layout elements as a reusable template
 exports.saveTemplate = async (req, res) => {
   try {
-    const { name, elements, gridRows, gridCols, rowLabels, colLabels, startRowLabel, startColLabel } = req.body;
+    const { name, elements, gridRows, gridCols, rowLabels, colLabels, startRowLabel, startColLabel, rowLabelOrder, colLabelOrder } = req.body;
     if (!name) {
       return res.status(400).json({ message: 'Template name is required' });
     }
@@ -194,6 +200,8 @@ exports.saveTemplate = async (req, res) => {
       template.colLabels = colLabels || [];
       template.startRowLabel = startRowLabel || 'A';
       template.startColLabel = startColLabel || '1';
+      template.rowLabelOrder = rowLabelOrder || 'asc';
+      template.colLabelOrder = colLabelOrder || 'asc';
       await template.save();
       return res.json(template);
     }
@@ -206,7 +214,9 @@ exports.saveTemplate = async (req, res) => {
       rowLabels: rowLabels || [],
       colLabels: colLabels || [],
       startRowLabel: startRowLabel || 'A',
-      startColLabel: startColLabel || '1'
+      startColLabel: startColLabel || '1',
+      rowLabelOrder: rowLabelOrder || 'asc',
+      colLabelOrder: colLabelOrder || 'asc'
     });
 
     const savedTemplate = await newTemplate.save();

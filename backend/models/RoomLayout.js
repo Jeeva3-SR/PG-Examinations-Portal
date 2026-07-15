@@ -41,7 +41,11 @@ const roomLayoutSchema = new mongoose.Schema({
   rowLabels: [{ type: String }], // Custom row labels e.g. ['A', 'B', 'C', ...]
   colLabels: [{ type: String }], // Custom column labels e.g. ['1', '2', '3', ...]
   startRowLabel: { type: String, default: 'A' },
-  startColLabel: { type: String, default: '1' }
+  startColLabel: { type: String, default: '1' },
+  rowLabelOrder: { type: String, enum: ['asc', 'desc'], default: 'asc' },
+  colLabelOrder: { type: String, enum: ['asc', 'desc'], default: 'asc' },
+  modifiedBy: { type: String, default: 'System' },
+  modifiedByUserId: { type: String, default: 'System' }
 }, {
   timestamps: true
 });

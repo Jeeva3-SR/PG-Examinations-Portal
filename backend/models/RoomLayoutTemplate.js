@@ -36,7 +36,9 @@ const roomLayoutTemplateSchema = new mongoose.Schema({
   rowLabels: [{ type: String }],
   colLabels: [{ type: String }],
   startRowLabel: { type: String, default: 'A' },
-  startColLabel: { type: String, default: '1' }
+  startColLabel: { type: String, default: '1' },
+  rowLabelOrder: { type: String, enum: ['asc', 'desc'], default: 'asc' },
+  colLabelOrder: { type: String, enum: ['asc', 'desc'], default: 'asc' }
 }, {
   timestamps: true
 });

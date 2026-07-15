@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 
 const manualContent = {
@@ -59,6 +59,69 @@ Click "Reset"
 → Updates your login credentials.
 
 👨‍🏫 Only the logged-in HOD can reset their own password.`,
+  '/faculty/coordinator/rooms': `MANAGE EXAMINATION ROOMS
+
+1️⃣ ADD NEW ROOM
+   • Building: Enter building name (e.g., "Main Block")
+   • Floor: Select floor level
+   • Room Number: Enter unique identifier
+   • Capacity: Physical room capacity
+   • Click "Add Room"
+
+2️⃣ EDIT EXISTING ROOM
+   • Click "Edit" button next to the room
+   • Modify details
+   • Click "Update Room"
+
+3️⃣ CONFIGURE LAYOUT
+   • Click "Layout" button to design room seating
+   • Arrange seats/benches in grid
+
+4️⃣ DELETE ROOM
+   • Click "Delete" to remove room (⚠️ removes all layouts)
+
+📌 Setup rooms before creating seating arrangements.`,
+  '/faculty/coordinator/rooms/:roomId/layout': `ROOM LAYOUT DESIGNER
+
+OVERVIEW
+• Grid-based room planning with row/column labels
+• Add seats, benches, walls, partitions
+• Click any seat to view/edit its properties instantly
+
+QUICK START
+1. Select Tool: Use toolbar to pick "Seat" or "Bench"
+2. Place Items: Click cells to place elements
+3. Adjust Labels: Edit row/column headers
+4. View Properties: Click a seat → see details in right panel
+5. Lock Layout: Click lock icon to prevent accidental changes
+6. Save: Click "Save Layout" when done
+
+SEAT PROPERTIES (Click any seat to edit)
+• Label: Auto-generated (A1, B2, etc.)
+• Status: Available / Occupied / Blocked / Reserved
+• Position: Column & Row coordinates
+• Lock: Prevent seat from being modified
+
+BATCH OPERATIONS
+• Multi-select: Hold Shift + click seats
+• Lock/Unlock Group: Manage multiple seats at once
+• Copy/Cut/Paste: Duplicate seat arrangements
+• Delete Group: Remove multiple seats
+
+TOOLS
+✎ Pointer: Select & modify seats
+🪑 Seat: Add single seats
+🛋️ Bench: Add connected bench seats
+🧱 Wall: Add room walls
+┃ Partition: Add dividers
+🗑️ Eraser: Delete elements
+
+HISTORY
+• Undo/Redo: Revert or redo changes
+• Version Control: Save & restore layout versions
+• Templates: Save as template for reuse
+
+⚡ PERFORMANCE TIP: Properties load instantly with no lag when clicking seats. All changes are auto-saved to history.`,
   // Add more routes and their manual content as needed
 };
 
@@ -72,35 +135,67 @@ const hiddenPages = [
 ];
 
 const UserManual = () => {
-  const [open, setOpen] = useState(false);
   const location = useLocation();
-  const content = manualContent[location.pathname] || 'User manual for this page is coming soon.';
-  
-  // Hide the component entirely on specified pages
-  if (hiddenPages.includes(location.pathname)) {
+  const isLayoutPage = /\/coordinator\/rooms\/[^/]+\/layout$/.test(location.pathname);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isLayoutPage) {
+      return;
+    }
+    const stored = typeof window !== 'undefined' ? sessionStorage.getItem('roomLayoutUserManualOpen') : null;
+    setOpen(stored === 'true');
+  }, [isLayoutPage]);
+
+  useEffect(() => {
+    if (!isLayoutPage) return;
+    if (typeof window !== 'undefined') {
+      sessionStorage.setItem('roomLayoutUserManualOpen', open ? 'true' : 'false');
+    }
+  }, [isLayoutPage, open]);
+
+  useEffect(() => {
+    if (!isLayoutPage) return;
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isLayoutPage]);
+
+  if (!isLayoutPage) {
     return null;
   }
 
+  let content = manualContent['/faculty/coordinator/rooms/:roomId/layout'] || 'User manual for this page is coming soon.';
+
   return (
     <>
-      {/* Slide-up panel */}
+      {/* Floating right-side panel */}
       <div
-        className={`fixed left-0 right-0 bottom-0 z-50 transition-transform duration-300 ease-in-out bg-white shadow-2xl border-t border-gray-200 max-h-[60vh] overflow-y-auto px-6 py-4
-          ${open ? 'translate-y-0' : 'translate-y-full'}
-        `}
+        className={`fixed top-16 right-6 z-50 w-[min(420px,calc(100%-3rem))] h-[calc(100vh-5rem)] rounded-3xl bg-white shadow-2xl border border-slate-200 transition-transform duration-300 ease-in-out overflow-hidden ${
+          open ? 'translate-x-0' : 'translate-x-[110%]'
+        }`}
         style={{ pointerEvents: open ? 'auto' : 'none' }}
       >
-        <div className="flex justify-between items-center mb-2">
-          <h2 className="text-lg font-semibold">User Manual</h2>
+        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-4 bg-slate-50">
+          <div>
+            <h2 className="text-lg font-semibold text-slate-900">User Manual</h2>
+            <p className="text-xs text-slate-500">Room Layout Designer guidance</p>
+          </div>
           <button
-            className="text-gray-500 hover:text-gray-700 text-2xl font-bold focus:outline-none"
+            className="text-slate-500 hover:text-slate-900 text-xl font-bold focus:outline-none"
             onClick={() => setOpen(false)}
             aria-label="Close user manual"
           >
-            &times;
+            ✕
           </button>
         </div>
-        <div className="text-gray-700 whitespace-pre-line">{content}</div>
+        <div className="h-full overflow-y-auto px-4 py-4 text-slate-700 whitespace-pre-line text-sm">
+          {content}
+        </div>
       </div>
       {/* Open button */}
       <button

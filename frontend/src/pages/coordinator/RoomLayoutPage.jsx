@@ -31,7 +31,7 @@ const RoomLayoutPage = () => {
     <div className="min-h-screen bg-white p-6">
       <div className="max-w-7xl mx-auto">
         {/* Header navigation bar */}
-        <div className="flex items-center justify-between mb-6 pb-4 border-b border-slate-200">
+        <div className="flex items-center justify-between mb-6 pb-4 border-b border-slate-200 room-layout-page-header print:hidden">
           <div className="flex items-center gap-3">
             <button
               onClick={() => navigate('/faculty/coordinator/rooms')}
