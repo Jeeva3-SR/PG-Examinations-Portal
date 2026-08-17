@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 
 const manualContent = {
@@ -59,90 +59,106 @@ Click "Reset"
 → Updates your login credentials.
 
 👨‍🏫 Only the logged-in HOD can reset their own password.`,
-  '/faculty/coordinator/rooms': `MANAGE EXAMINATION ROOMS
+  '/faculty/coordinator/rooms': `ROOM MANAGEMENT — QUICK GUIDE
 
-1️⃣ ADD NEW ROOM
-   • Building: Enter building name (e.g., "Main Block")
-   • Floor: Select floor level
-   • Room Number: Enter unique identifier
-   • Capacity: Physical room capacity
-   • Click "Add Room"
+ADD / EDIT ROOM
+• Building, Floor, Room Number, Physical Capacity are required.
+• Building defaults to "Main Block" if left blank.
+• Click Add or Update to save.
 
-2️⃣ EDIT EXISTING ROOM
-   • Click "Edit" button next to the room
-   • Modify details
-   • Click "Update Room"
+ROOM TABLE
+• Physical Capacity: max seats the room can hold.
+• Calculated Capacity: available seats from the saved layout (shows "-" until a layout exists).
 
-3️⃣ CONFIGURE LAYOUT
-   • Click "Layout" button to design room seating
-   • Arrange seats/benches in grid
+ACTIONS
+• Edit — load room into the form above.
+• Delete — removes room and all saved layouts (confirm first).
+• Layout — open the Room Layout Designer for that room.
 
-4️⃣ DELETE ROOM
-   • Click "Delete" to remove room (⚠️ removes all layouts)
+📌 Create rooms here first, then design layouts before generating seating arrangements.`,
+  '/faculty/coordinator/rooms/:roomId/layout': `ROOM LAYOUT DESIGNER — QUICK GUIDE
 
-📌 Setup rooms before creating seating arrangements.`,
-  '/faculty/coordinator/rooms/:roomId/layout': `ROOM LAYOUT DESIGNER
+GETTING STARTED
+1. Click Edit Layout to enter edit mode.
+2. Pick a tool from the left sidebar (Seat, Bench, Wall, Partition, Eraser).
+3. Click grid cells to place items. Use Pointer to select.
+4. Click Save Layout when finished.
 
-OVERVIEW
-• Grid-based room planning with row/column labels
-• Add seats, benches, walls, partitions
-• Click any seat to view/edit its properties instantly
+CLICK A SEAT → PROPERTIES (right panel)
+• Label — seat ID (e.g. A1, B2); editable inline or in panel.
+• Status — Available | Disabled | Reserved | Broken | Blocked.
+• Position — column & row; adjust with +/- buttons.
+• Size — width & height (walls/partitions only).
+• Lock — prevent accidental edits.
+• Bench Info — seats per bench when applicable.
 
-QUICK START
-1. Select Tool: Use toolbar to pick "Seat" or "Bench"
-2. Place Items: Click cells to place elements
-3. Adjust Labels: Edit row/column headers
-4. View Properties: Click a seat → see details in right panel
-5. Lock Layout: Click lock icon to prevent accidental changes
-6. Save: Click "Save Layout" when done
+VIEW MODE
+• Layout View — inspect layout; click any element to see read-only info.
+• Allocated Students — click a seat to see assigned student details (after seating is generated).
+• Print — exports room details + layout grid + legend.
 
-SEAT PROPERTIES (Click any seat to edit)
-• Label: Auto-generated (A1, B2, etc.)
-• Status: Available / Occupied / Blocked / Reserved
-• Position: Column & Row coordinates
-• Lock: Prevent seat from being modified
+TOOLS (left sidebar)
+• Pointer — select / multi-select (Shift+click or drag).
+• Seat — single chair (capacity +1).
+• Bench — linked seats (choose 1–4 seats per bench).
+• Wall / Partition — click-drag to draw.
+• Eraser — remove element.
+• Seat Lock Mode — lock layout; only labels can change.
 
-BATCH OPERATIONS
-• Multi-select: Hold Shift + click seats
-• Lock/Unlock Group: Manage multiple seats at once
-• Copy/Cut/Paste: Duplicate seat arrangements
-• Delete Group: Remove multiple seats
+GRID & TEMPLATES
+• Rows / Columns — resize grid (+/− buttons).
+• Configure Labels — set start labels & fill series (A,B,C or Front-1, Front-2…).
+• Row/Col order — toggle A-Z / Z-A and 1-N / N-1.
+• Templates — Blank, Classroom, Lab, Bench Layout; save/load custom templates.
 
-TOOLS
-✎ Pointer: Select & modify seats
-🪑 Seat: Add single seats
-🛋️ Bench: Add connected bench seats
-🧱 Wall: Add room walls
-┃ Partition: Add dividers
-🗑️ Eraser: Delete elements
+EDITING SHORTCUTS
+• Right-click cell — insert/delete row/col, copy, paste, duplicate.
+• Ctrl+Z / Ctrl+Y — undo / redo.
+• Ctrl+C / X / V — copy, cut, paste selection.
+• Delete key — remove selected element.
+• Ctrl+Scroll — zoom canvas.
+• Double-click seat — quick label edit.
 
-HISTORY
-• Undo/Redo: Revert or redo changes
-• Version Control: Save & restore layout versions
-• Templates: Save as template for reuse
+MULTI-SELECT (edit mode)
+• Shift+click or drag with Pointer.
+• Lock/Unlock, Shift, Copy, Cut, Delete Group from properties panel.
 
-⚡ PERFORMANCE TIP: Properties load instantly with no lag when clicking seats. All changes are auto-saved to history.`,
-  // Add more routes and their manual content as needed
+VERSIONS & CAPACITY
+• Save creates a new version; restore older versions from the right panel.
+• Toolbar shows calculated vs physical capacity; warns if layout exceeds room capacity.
+
+📌 Available seats (status = Available) are used when generating seating arrangements.`,
 };
 
-// Pages where User Manual button should be hidden
 const hiddenPages = [
   '/',
-  '/about', 
+  '/about',
   '/faculty/login',
   '/hod/login',
-  '/coordinator/reset-password'
+  '/coordinator/reset-password',
 ];
+
+const getManualKey = (pathname) => {
+  if (/\/coordinator\/rooms\/[^/]+\/layout$/.test(pathname)) {
+    return '/faculty/coordinator/rooms/:roomId/layout';
+  }
+  if (pathname === '/faculty/coordinator/rooms') {
+    return '/faculty/coordinator/rooms';
+  }
+  return pathname;
+};
 
 const UserManual = () => {
   const location = useLocation();
-  const isLayoutPage = /\/coordinator\/rooms\/[^/]+\/layout$/.test(location.pathname);
+  const manualKey = getManualKey(location.pathname);
+  const isRoomManagementPage = manualKey === '/faculty/coordinator/rooms';
+  const isLayoutPage = manualKey === '/faculty/coordinator/rooms/:roomId/layout';
+  const isSupportedPage = isRoomManagementPage || isLayoutPage;
+
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    if (!isLayoutPage) {
-      return;
-    }
+    if (!isLayoutPage) return;
     const stored = typeof window !== 'undefined' ? sessionStorage.getItem('roomLayoutUserManualOpen') : null;
     setOpen(stored === 'true');
   }, [isLayoutPage]);
@@ -155,25 +171,28 @@ const UserManual = () => {
   }, [isLayoutPage, open]);
 
   useEffect(() => {
-    if (!isLayoutPage) return;
+    if (!isSupportedPage) return;
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape') {
-        setOpen(false);
-      }
+      if (event.key === 'Escape') setOpen(false);
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isLayoutPage]);
+  }, [isSupportedPage]);
 
-  if (!isLayoutPage) {
+  const content = useMemo(() => {
+    return manualContent[manualKey] || 'User manual for this page is coming soon.';
+  }, [manualKey]);
+
+  const subtitle = isLayoutPage
+    ? 'Room Layout Designer guidance'
+    : 'Room Management guidance';
+
+  if (hiddenPages.includes(location.pathname) || !isSupportedPage) {
     return null;
   }
 
-  let content = manualContent['/faculty/coordinator/rooms/:roomId/layout'] || 'User manual for this page is coming soon.';
-
   return (
     <>
-      {/* Floating right-side panel */}
       <div
         className={`fixed top-16 right-6 z-50 w-[min(420px,calc(100%-3rem))] h-[calc(100vh-5rem)] rounded-3xl bg-white shadow-2xl border border-slate-200 transition-transform duration-300 ease-in-out overflow-hidden ${
           open ? 'translate-x-0' : 'translate-x-[110%]'
@@ -183,7 +202,7 @@ const UserManual = () => {
         <div className="flex items-center justify-between border-b border-slate-200 px-4 py-4 bg-slate-50">
           <div>
             <h2 className="text-lg font-semibold text-slate-900">User Manual</h2>
-            <p className="text-xs text-slate-500">Room Layout Designer guidance</p>
+            <p className="text-xs text-slate-500">{subtitle}</p>
           </div>
           <button
             className="text-slate-500 hover:text-slate-900 text-xl font-bold focus:outline-none"
@@ -193,11 +212,10 @@ const UserManual = () => {
             ✕
           </button>
         </div>
-        <div className="h-full overflow-y-auto px-4 py-4 text-slate-700 whitespace-pre-line text-sm">
+        <div className="h-full overflow-y-auto px-4 py-4 text-slate-700 whitespace-pre-line text-sm leading-relaxed">
           {content}
         </div>
       </div>
-      {/* Open button */}
       <button
         className="fixed bottom-6 right-6 z-50 bg-blue-600 text-white px-4 py-2 rounded-full shadow-lg hover:bg-blue-700 transition-colors"
         onClick={() => setOpen(true)}
@@ -210,4 +228,4 @@ const UserManual = () => {
   );
 };
 
-export default UserManual; 
+export default UserManual;

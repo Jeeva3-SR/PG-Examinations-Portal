@@ -5,29 +5,9 @@ import { Save, Printer, Undo2, Redo2, AlertTriangle } from 'lucide-react';
 export default function RoomDesignerToolbar() {
   const d = useRoomDesignerContext();
   const {
-    room, elements, gridRows, gridCols, rowLabels, colLabels, startRowLabel, startColLabel,
-    mode, setMode, activeTool, setActiveTool, benchSeats, setBenchSeats, selectedCell, selectedRange,
-    selectedElementIds, setSelectedElementIds, seatLock, setSeatLock, rowLabelOrder, colLabelOrder,
-    isDragSelecting, zoom, contextMenu, clipboard, versions, customTemplates, activeVersionNumber,
-    isViewingHistory, loading, error, success, showSetupModal, setShowSetupModal,
-    showTemplateModal, setShowTemplateModal, templateName, setTemplateName,
-    setupRows, setSetupRows, setupCols, setSetupCols, setupStartRow, setSetupStartRow,
-    setupStartCol, setSetupStartCol, history, setHistory, historyIndex, setHistoryIndex,
-    canvasRef, selectedElement, calculatedCapacity, hasCapacityWarning, getElementAt, getCellLabel,
-    fetchCurrentLayout, handleUndo, handleRedo, handleCellClick, handleDragSelectionStart,
-    handleDragSelectionMove, handleFillMouseDown, handleFillMouseMove, handleFillMouseUp,
-    fillPreviewCells, isFillPreviewCell, isCellInDragSelection, handleDrawMouseDown,
-    handleDrawMouseMove, handleDrawMouseUp, drawPreview, handleContextMenu, closeContextMenu,
-    contextDeleteSeat, contextCopy, contextPaste, contextDuplicate, handlePropChange,
-    handleDeleteElement, handleDeleteGroup, handleLockUnlockGroup, handleShiftGroup,
-    handleCopyGroup, handleCutGroup, insertRow, deleteRowConfirm, insertColumn, deleteColumnConfirm,
-    insertCellShiftRight, insertCellShiftDown, deleteCellShiftLeft, deleteCellShiftUp,
-    toggleRowLabelOrder, toggleColLabelOrder, handleRowLabelEdit, handleColLabelEdit,
-    applyPredefinedTemplate, applyCustomTemplate, handleSetupApply, handleSaveLayout,
-    handleRestoreVersion, handleSaveAsTemplate, handlePreviewVersion, handleBackToCurrent,
-    handleZoomIn, handleZoomOut, handleZoomReset, handleWheel, handlePrint,
-    isFilling, fillOrigin, fillTarget, isDrawing, CELL_SIZE, LABEL_SIZE, setSelectedRange,
-    setGridRows, setGridCols,
+    room, elements, mode, setMode, viewerMode, setViewerMode, history, setHistory, historyIndex, setHistoryIndex,
+    loading, calculatedCapacity, hasCapacityWarning, handleUndo, handleRedo, handleSaveLayout,
+    handlePrint, fetchCurrentLayout, setSelectedElementIds,
   } = d;
 
   return (
@@ -62,9 +42,24 @@ export default function RoomDesignerToolbar() {
         <div className="flex items-center gap-2">
           {mode === 'view' ? (
             <>
+              <div className="flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 p-1">
+                <button
+                  onClick={() => setViewerMode('layout')}
+                  className={`px-3 py-1.5 rounded text-sm font-semibold ${viewerMode === 'layout' ? 'bg-white text-slate-700 shadow-sm' : 'text-slate-500'}`}
+                >
+                  Layout View
+                </button>
+                <button
+                  onClick={() => setViewerMode('allocated-students')}
+                  className={`px-3 py-1.5 rounded text-sm font-semibold ${viewerMode === 'allocated-students' ? 'bg-white text-slate-700 shadow-sm' : 'text-slate-500'}`}
+                >
+                  Allocated Students
+                </button>
+              </div>
               <button
                 onClick={() => {
                   setMode('edit');
+                  setViewerMode('layout');
                   setHistory([elements]);
                   setHistoryIndex(0);
                 }}

@@ -1,4 +1,4 @@
-import React, { memo } from 'react';
+import { memo } from 'react';
 import { useRoomDesignerContext } from '../RoomDesignerContext';
 import { Lock, Unlock, Copy, Trash2, Minus, Plus } from 'lucide-react';
 import { SEAT_STATUSES } from '../constants';
@@ -6,35 +6,60 @@ import { SEAT_STATUSES } from '../constants';
 function RoomDesignerRightSidebar() {
   const d = useRoomDesignerContext();
   const {
-    room, elements, gridRows, gridCols, rowLabels, colLabels, startRowLabel, startColLabel,
-    mode, setMode, activeTool, setActiveTool, benchSeats, setBenchSeats, selectedCell, selectedRange,
-    selectedElementIds, setSelectedElementIds, seatLock, setSeatLock, rowLabelOrder, colLabelOrder,
-    isDragSelecting, zoom, contextMenu, clipboard, versions, customTemplates, activeVersionNumber,
-    isViewingHistory, loading, error, success, showSetupModal, setShowSetupModal,
-    showTemplateModal, setShowTemplateModal, templateName, setTemplateName,
-    setupRows, setSetupRows, setupCols, setSetupCols, setupStartRow, setSetupStartRow,
-    setupStartCol, setSetupStartCol, history, setHistory, historyIndex, setHistoryIndex,
-    canvasRef, selectedElement, calculatedCapacity, hasCapacityWarning, getElementAt, getCellLabel,
-    fetchCurrentLayout, handleUndo, handleRedo, handleCellClick, handleDragSelectionStart,
-    handleDragSelectionMove, handleFillMouseDown, handleFillMouseMove, handleFillMouseUp,
-    fillPreviewCells, isFillPreviewCell, isCellInDragSelection, handleDrawMouseDown,
-    handleDrawMouseMove, handleDrawMouseUp, drawPreview, handleContextMenu, closeContextMenu,
-    contextDeleteSeat, contextCopy, contextPaste, contextDuplicate, handlePropChange,
-    handleDeleteElement, handleDeleteGroup, handleLockUnlockGroup, handleShiftGroup,
-    handleCopyGroup, handleCutGroup, insertRow, deleteRowConfirm, insertColumn, deleteColumnConfirm,
-    insertCellShiftRight, insertCellShiftDown, deleteCellShiftLeft, deleteCellShiftUp,
-    toggleRowLabelOrder, toggleColLabelOrder, handleRowLabelEdit, handleColLabelEdit,
-    applyPredefinedTemplate, applyCustomTemplate, handleSetupApply, handleSaveLayout,
-    handleRestoreVersion, handleSaveAsTemplate, handlePreviewVersion, handleBackToCurrent,
-    handleZoomIn, handleZoomOut, handleZoomReset, handleWheel, handlePrint,
-    isFilling, fillOrigin, fillTarget, isDrawing, CELL_SIZE, LABEL_SIZE, setSelectedRange,
-    setGridRows, setGridCols,
+    mode, viewerMode, selectedElement, selectedSeatStudent,
+    selectedElementIds, handleLockUnlockGroup, handleShiftGroup,
+    handleCopyGroup, handleCutGroup, handleDeleteGroup, handleDeleteElement,
+    handlePropChange, gridCols, gridRows,
+    versions, activeVersionNumber, handlePreviewVersion, handleRestoreVersion,
   } = d;
 
   return (
     <>
         {/* ═══════ RIGHT SIDEBAR ═══════ */}
         <div className="w-60 shrink-0 flex flex-col gap-3 print:hidden" onClick={(e) => e.stopPropagation()}>
+
+          {mode === 'view' && viewerMode === 'layout' && selectedElement && (
+            <div className="bg-white border border-gray-200 rounded-xl p-3 shadow-sm">
+              <h3 className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">Element Info</h3>
+              <div className="space-y-2 text-xs text-gray-700">
+                <div><span className="font-semibold">Type:</span> {selectedElement.type}</div>
+                <div><span className="font-semibold">Label:</span> {selectedElement.label}</div>
+                {(selectedElement.type === 'Seat' || selectedElement.type === 'Bench') && (
+                  <div><span className="font-semibold">Status:</span> {selectedElement.status}</div>
+                )}
+                <div><span className="font-semibold">Position:</span> Col {selectedElement.x}, Row {selectedElement.y}</div>
+                {selectedElement.type !== 'Seat' && selectedElement.type !== 'Bench' && (
+                  <div><span className="font-semibold">Size:</span> {selectedElement.width} × {selectedElement.height}</div>
+                )}
+                {selectedElement.type === 'Bench' && selectedElement.benchId && (
+                  <div><span className="font-semibold">Bench seats:</span> {selectedElement.seatsPerBench}</div>
+                )}
+                <div><span className="font-semibold">Locked:</span> {selectedElement.locked ? 'Yes' : 'No'}</div>
+              </div>
+            </div>
+          )}
+
+          {mode === 'view' && viewerMode === 'allocated-students' && (
+            <div className="bg-white border border-gray-200 rounded-xl p-3 shadow-sm">
+              <h3 className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">Selected Seat</h3>
+              {selectedSeatStudent ? (
+                <div className="space-y-2 text-xs text-slate-600">
+                  <div className="rounded-lg border border-indigo-100 bg-indigo-50 p-2">
+                    <div className="font-bold text-indigo-700">{selectedSeatStudent.regNo}</div>
+                    <div>{selectedSeatStudent.studentName || selectedSeatStudent.name}</div>
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    <div><span className="font-semibold">Seat:</span> {selectedSeatStudent.seatNo}</div>
+                    <div><span className="font-semibold">Category:</span> {selectedSeatStudent.category || 'N/A'}</div>
+                    {selectedSeatStudent.courseCode && <div><span className="font-semibold">Course:</span> {selectedSeatStudent.courseCode}</div>}
+                    {selectedSeatStudent.specialization && <div><span className="font-semibold">Specialization:</span> {selectedSeatStudent.specialization}</div>}
+                  </div>
+                </div>
+              ) : (
+                <p className="text-gray-400 text-center italic text-xs py-4">Click a seat to inspect the allocated student.</p>
+              )}
+            </div>
+          )}
 
           {/* Properties Panel */}
           {mode === 'edit' && (

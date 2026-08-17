@@ -15,8 +15,11 @@ export function useRoomDesigner(room, onRoomUpdate) {
 
   /* ─── Mode + tools ─── */
   const [mode, setMode] = useState('view'); // 'view' | 'edit'
+  const [viewerMode, setViewerMode] = useState('layout'); // 'layout' | 'allocated-students'
   const [activeTool, setActiveTool] = useState('pointer'); // pointer | seat | bench | wall | partition | eraser
   const [benchSeats, setBenchSeats] = useState(3);
+  const [allocatedStudents, setAllocatedStudents] = useState([]);
+  const [seatingArrangement, setSeatingArrangement] = useState(null);
 
   /* ─── Selection ─── */
   const [selectedCell, setSelectedCell] = useState(null); // { row, col }
@@ -122,13 +125,25 @@ export function useRoomDesigner(room, onRoomUpdate) {
     return `${r}${c}`;
   }, [rowLabels, colLabels]);
 
+  const getStudentForSeatLabel = useCallback((seatLabel) => {
+    if (!seatLabel) return null;
+    const normalizedLabel = String(seatLabel).trim();
+    return allocatedStudents.find((student) => String(student.seatNo || '').trim() === normalizedLabel) || null;
+  }, [allocatedStudents]);
+
+  const selectedSeatStudent = useMemo(() => {
+    if (!selectedElement || !['Seat', 'Bench'].includes(selectedElement.type)) return null;
+    return getStudentForSeatLabel(selectedElement.label);
+  }, [selectedElement, getStudentForSeatLabel]);
+
   /* ═══════════════ DATA FETCHING ═══════════════ */
 
   useEffect(() => {
     fetchCurrentLayout();
     fetchVersionsList();
     fetchCustomTemplates();
-  }, [room._id]);
+    fetchAllocatedStudentsForRoom();
+  }, [room?._id, room?.roomNumber]);
 
   // Auto-generate labels when config changes
   useEffect(() => {
@@ -199,6 +214,29 @@ export function useRoomDesigner(room, onRoomUpdate) {
     }
   };
 
+  const fetchAllocatedStudentsForRoom = async () => {
+    if (!room?.roomNumber) {
+      setAllocatedStudents([]);
+      setSeatingArrangement(null);
+      return;
+    }
+
+    try {
+      const res = await api.get(`/api/seating-arrangement/by-room/${encodeURIComponent(room.roomNumber)}`);
+      const arrangements = res.data?.arrangements || [];
+      const latest = arrangements[0] || null;
+      const normalizedStudents = (latest?.students || []).map((student) => ({
+        ...student,
+        seatNo: String(student.seatNo || '').trim(),
+      }));
+      setAllocatedStudents(normalizedStudents);
+      setSeatingArrangement(latest);
+    } catch (err) {
+      setAllocatedStudents([]);
+      setSeatingArrangement(null);
+    }
+  };
+
   /* ═══════════════ UNDO / REDO ═══════════════ */
 
   const updateElementsState = useCallback((newElements) => {
@@ -232,6 +270,32 @@ export function useRoomDesigner(room, onRoomUpdate) {
   /* ═══════════════ PLACING OBJECTS ═══════════════ */
   
   const handleCellClick = (e, col, row) => {
+    if (mode === 'view' && viewerMode === 'allocated-students') {
+      const occupying = getElementAt(col, row);
+      setSelectedCell({ row, col });
+      setSelectedRange({ startRow: row, startCol: col, endRow: row, endCol: col });
+      setContextMenu(null);
+      if (occupying && (occupying.type === 'Seat' || occupying.type === 'Bench')) {
+        setSelectedElementIds([occupying.id]);
+      } else {
+        setSelectedElementIds([]);
+      }
+      return;
+    }
+
+    if (mode === 'view' && viewerMode === 'layout') {
+      const occupying = getElementAt(col, row);
+      setSelectedCell({ row, col });
+      setSelectedRange({ startRow: row, startCol: col, endRow: row, endCol: col });
+      setContextMenu(null);
+      if (occupying) {
+        setSelectedElementIds([occupying.id]);
+      } else if (!e?.shiftKey) {
+        setSelectedElementIds([]);
+      }
+      return;
+    }
+
     if (mode !== 'edit') return;
     if (isDragSelecting) return;
     setError('');
@@ -378,22 +442,26 @@ export function useRoomDesigner(room, onRoomUpdate) {
   const handleDragSelectionStart = useCallback((e, col, row) => {
     if (mode !== 'edit') return;
     if (activeTool !== 'pointer') return;
-    if (e.button !== 0) return; // Only left click
-    if (e.target.closest('.cursor-crosshair')) return; // ignore fill handle
- 
+    if (e.button !== 0) return;
+    if (e.target.closest('.cursor-crosshair')) return;
+
+    const occupying = getElementAt(col, row);
+
     setIsDragSelecting(true);
     setDragStartCell({ col, row });
     setDragEndCell({ col, row });
- 
-    // Focus the clicked cell
     setSelectedCell({ row, col });
     setSelectedRange({ startRow: row, startCol: col, endRow: row, endCol: col });
- 
-    // Shift key lets us keep existing selections
-    if (!e.shiftKey) {
+
+    if (e.shiftKey) {
+      return;
+    }
+    if (occupying) {
+      setSelectedElementIds([occupying.id]);
+    } else {
       setSelectedElementIds([]);
     }
-  }, [mode, activeTool]);
+  }, [mode, activeTool, getElementAt]);
  
   const handleDragSelectionMove = useCallback((col, row) => {
     if (!isDragSelecting || !dragStartCell) return;
@@ -1575,6 +1643,8 @@ export function useRoomDesigner(room, onRoomUpdate) {
     setStartColLabel,
     mode,
     setMode,
+    viewerMode,
+    setViewerMode,
     activeTool,
     setActiveTool,
     benchSeats,
@@ -1632,12 +1702,16 @@ export function useRoomDesigner(room, onRoomUpdate) {
     setHistoryIndex,
     canvasRef,
     selectedElement,
+    selectedSeatStudent,
     calculatedCapacity,
     hasCapacityWarning,
     totalSeatCount,
     seatStatusCounts,
     getElementAt,
     getCellLabel,
+    getStudentForSeatLabel,
+    allocatedStudents,
+    seatingArrangement,
     fetchCurrentLayout,
     updateElementsState,
     handleUndo,

@@ -7,29 +7,18 @@ import { fillSeries } from '../utils';
 export default function RoomDesignerCanvas() {
   const d = useRoomDesignerContext();
   const {
-    room, elements, gridRows, gridCols, rowLabels, colLabels, startRowLabel, startColLabel,
-    mode, setMode, activeTool, setActiveTool, benchSeats, setBenchSeats, selectedCell, selectedRange,
-    selectedElementIds, setSelectedElementIds, seatLock, setSeatLock, rowLabelOrder, colLabelOrder,
-    isDragSelecting, zoom, contextMenu, clipboard, versions, customTemplates, activeVersionNumber,
-    isViewingHistory, loading, error, success, showSetupModal, setShowSetupModal,
-    showTemplateModal, setShowTemplateModal, templateName, setTemplateName,
-    setupRows, setSetupRows, setupCols, setSetupCols, setupStartRow, setSetupStartRow,
-    setupStartCol, setSetupStartCol, history, setHistory, historyIndex, setHistoryIndex,
-    canvasRef, selectedElement, calculatedCapacity, hasCapacityWarning, getElementAt, getCellLabel,
-    fetchCurrentLayout, handleUndo, handleRedo, handleCellClick, handleDragSelectionStart,
-    handleDragSelectionMove, handleFillMouseDown, handleFillMouseMove, handleFillMouseUp,
-    fillPreviewCells, isFillPreviewCell, isCellInDragSelection, handleDrawMouseDown,
-    handleDrawMouseMove, handleDrawMouseUp, drawPreview, handleContextMenu, closeContextMenu,
-    contextDeleteSeat, contextCopy, contextPaste, contextDuplicate, handlePropChange,
-    handleDeleteElement, handleDeleteGroup, handleLockUnlockGroup, handleShiftGroup,
-    handleCopyGroup, handleCutGroup, insertRow, deleteRowConfirm, insertColumn, deleteColumnConfirm,
-    insertCellShiftRight, insertCellShiftDown, deleteCellShiftLeft, deleteCellShiftUp,
-    toggleRowLabelOrder, toggleColLabelOrder, handleRowLabelEdit, handleColLabelEdit,
-    applyPredefinedTemplate, applyCustomTemplate, handleSetupApply, handleSaveLayout,
-    handleRestoreVersion, handleSaveAsTemplate, handlePreviewVersion, handleBackToCurrent,
-    handleZoomIn, handleZoomOut, handleZoomReset, handleWheel, handlePrint,
-    isFilling, fillOrigin, fillTarget, isDrawing, CELL_SIZE, LABEL_SIZE, setSelectedRange,
-    setGridRows, setGridCols,
+    mode, viewerMode, activeTool, selectedCell, selectedRange, selectedElementIds,
+    isDragSelecting, zoom, isDrawing, isFilling, fillPreviewCells, fillOrigin, fillTarget,
+    getElementAt, getCellLabel, drawPreview, isFillPreviewCell, isCellInDragSelection,
+    handleCellClick, handleDragSelectionStart, handleDragSelectionMove,
+    handleDrawMouseDown, handleDrawMouseMove, handleDrawMouseUp,
+    handleFillMouseDown, handleFillMouseMove, handleFillMouseUp,
+    handleWheel, handleZoomIn, handleZoomOut, handleZoomReset,
+    canvasRef, selectedElement, CELL_SIZE, LABEL_SIZE,
+    gridCols, gridRows, colLabels, rowLabels,
+    handleRowLabelEdit, handleColLabelEdit,
+    handlePropChange, handleContextMenu,
+    getStudentForSeatLabel,
   } = d;
 
   return (
@@ -276,7 +265,15 @@ export default function RoomDesignerCanvas() {
                                       marginTop: 2,
                                       lineHeight: 1
                                     }}>
-                                      {isFilling && fillOrigin && fillPreviewCells.some(fc => fc.col === el.x && fc.row === el.y) ? (
+                                      {mode === 'view' && viewerMode === 'allocated-students' ? (
+                                        (() => {
+                                          const student = getStudentForSeatLabel(el.label);
+                                          if (student) {
+                                            return student.regNo;
+                                          }
+                                          return el.label;
+                                        })()
+                                      ) : isFilling && fillOrigin && fillPreviewCells.some(fc => fc.col === el.x && fc.row === el.y) ? (
                                         (() => {
                                           const { el: srcEl, row: srcRow, col: srcCol } = fillOrigin;
                                           const dCol = fillTarget.col - srcCol;

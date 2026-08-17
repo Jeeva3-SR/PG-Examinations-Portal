@@ -2,6 +2,7 @@ const Session = require('../models/Session');
 const Room = require('../models/Room');
 const SeatingArrangement = require('../models/SeatingArrangement');
 const RoomLayout = require('../models/RoomLayout');
+const { mapStudentsToSeats } = require('../utils/seatMappingEngine');
 
 
 exports.getRooms = async (req, res) => {
@@ -38,7 +39,7 @@ exports.getRoomSummary = async (req, res) => {
 };
 
 exports.generateFromExcel = async (req, res) => {
-  const { entryId, rooms } = req.body;
+  const { entryId, rooms, strategy, seatStrategy } = req.body;
   if (!entryId || !rooms || !rooms.length) {
     return res.status(400).json({ error: 'entryId and rooms array are required' });
   }
@@ -91,25 +92,17 @@ exports.generateFromExcel = async (req, res) => {
       
       // Look up layout for the room to assign actual seat numbers
       const roomDoc = await Room.findOne({ roomNumber: room.name });
-      let availableSeats = [];
-      if (roomDoc) {
-        const layout = await RoomLayout.findOne({ room: roomDoc._id, isCurrent: true });
-        if (layout && layout.elements && layout.elements.length > 0) {
-          availableSeats = layout.elements
-            .filter(el => (el.type === 'Seat' || el.type === 'Bench') && el.status === 'Available')
-            .sort((a, b) => (a.y !== b.y ? a.y - b.y : a.x - b.x));
-        }
-      }
+      const layout = roomDoc ? await RoomLayout.findOne({ room: roomDoc._id, isCurrent: true }) : null;
+      const layoutElements = layout && Array.isArray(layout.elements) ? layout.elements : [];
+      const maxCapacity = layoutElements.length > 0 ? layoutElements.filter(el => (el.type === 'Seat' || el.type === 'Bench') && el.status === 'Available').length : room.capacity;
+      const assignedStudents = mapStudentsToSeats(allStudents.slice(studentIdx), layoutElements, maxCapacity, {
+        avoidSameBenchCategory: true,
+        strategy: strategy || seatStrategy || 'round-robin',
+      });
 
-      const maxCapacity = availableSeats.length > 0 ? availableSeats.length : room.capacity;
-
-      for (let i = 0; i < maxCapacity && studentIdx < allStudents.length; i++) {
-        const seatNo = availableSeats.length > 0 ? availableSeats[i].label : String(i + 1);
-        roomStudents.push({ ...allStudents[studentIdx], seatNo });
-        studentIdx++;
-      }
-      if (roomStudents.length > 0) {
-        arrangements.push({ roomName: room.name, students: roomStudents });
+      if (assignedStudents.length > 0) {
+        arrangements.push({ roomName: room.name, students: assignedStudents });
+        studentIdx += assignedStudents.length;
       }
       if (studentIdx >= allStudents.length) break;
     }
@@ -134,7 +127,7 @@ exports.generateFromExcel = async (req, res) => {
     }));
     if (docs.length) await SeatingArrangement.insertMany(docs);
 
-    res.json({ arrangements, totalStudents: allStudents.length, roomsUsed: arrangements.length });
+    res.json({ arrangements, totalStudents: allStudents.length, roomsUsed: arrangements.length, strategy: strategy || seatStrategy || 'round-robin' });
   } catch (err) {
     res.status(500).json({ error: 'Failed to generate seating plan', details: err.message });
   }
@@ -146,6 +139,20 @@ exports.getByEntry = async (req, res) => {
     res.json(docs);
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch seating plan', details: err.message });
+  }
+};
+
+exports.getByRoom = async (req, res) => {
+  try {
+    const roomNumber = req.params.roomNumber;
+    if (!roomNumber) {
+      return res.status(400).json({ error: 'Room number is required' });
+    }
+
+    const arrangements = await SeatingArrangement.find({ roomNumber }).sort({ createdAt: -1 });
+    res.json({ arrangements });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to fetch seating arrangements for room', details: err.message });
   }
 };
 

@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../lib/api';
-import useAuthStore from '../../store/useAuthStore';
 import { useNavigate } from 'react-router-dom';
 import { m } from 'framer-motion';
 

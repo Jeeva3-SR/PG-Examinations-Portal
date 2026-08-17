@@ -15,10 +15,10 @@ import RoomDesignerPrintStyles from './components/RoomDesignerPrintStyles';
 export default function RoomDesignerLayout() {
   const { contextMenu, setSelectedElementIds, setSelectedRange } = useRoomDesignerContext();
 
-    return (
+  return (
     <div
       className="flex flex-col gap-4 print:p-0"
-                onClick={() => {
+      onClick={() => {
         if (!contextMenu) {
           setSelectedElementIds([]);
           setSelectedRange(null);

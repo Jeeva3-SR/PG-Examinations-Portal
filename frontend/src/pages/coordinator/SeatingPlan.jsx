@@ -83,6 +83,7 @@ const SeatingPlan = () => {
   const [rooms, setRooms] = useState([]);
   const [roomName, setRoomName] = useState('');
   const [roomCapacity, setRoomCapacity] = useState('');
+  const [strategy, setStrategy] = useState('round-robin');
   const [loadingRooms, setLoadingRooms] = useState(false);
   const [arrangements, setArrangements] = useState([]);
   const [summary, setSummary] = useState(null);
@@ -126,7 +127,7 @@ const SeatingPlan = () => {
     setError('');
     try {
       const res = await api.post('/api/seating-arrangement/generate-from-excel',
-        { entryId, rooms }
+        { entryId, rooms, strategy }
       );
       setArrangements(res.data.arrangements);
       setSummary({ totalStudents: res.data.totalStudents, roomsUsed: res.data.roomsUsed });
@@ -203,6 +204,22 @@ const SeatingPlan = () => {
               <button onClick={addRoom} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 h-[42px]">
                 Add
               </button>
+            </div>
+
+            <div className="mb-4">
+              <label className="block text-sm font-medium text-gray-600 mb-1">Seating Strategy</label>
+              <select
+                value={strategy}
+                onChange={(e) => setStrategy(e.target.value)}
+                className="w-full md:w-64 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="round-robin">Round Robin</option>
+                <option value="one-student-per-bench">One Student Per Bench</option>
+                <option value="two-students-per-bench">Two Students Per Bench</option>
+                <option value="alternate-bench">Alternate Bench</option>
+                <option value="serial-lab">Serial Lab</option>
+                <option value="anna-university">Anna University</option>
+              </select>
             </div>
 
             {rooms.length === 0 && (
