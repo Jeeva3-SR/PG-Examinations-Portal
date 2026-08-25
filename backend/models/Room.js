@@ -16,6 +16,15 @@ const roomSchema = new mongoose.Schema({
     type: String,
     required: true,
     trim: true
+  },
+  building: {
+    type: String,
+    default: 'Main Block',
+    trim: true
+  },
+  calculatedCapacity: {
+    type: Number,
+    default: 0
   }
 }, {
   timestamps: true

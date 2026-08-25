@@ -31,7 +31,7 @@ const seatingArrangementSchema = new mongoose.Schema({
       courseCode: String,
       specialization: String,
       category: String,
-      seatNo: Number
+      seatNo: String
     }
   ]
 }, {

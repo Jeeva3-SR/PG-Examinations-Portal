@@ -179,6 +179,28 @@ const facultyList = [
     presentPay: "170000",
     natureOfAppointment: "Permanent"
   }
+  {
+    facultyId: "F123",
+    name: "Dr. Vikram Malhotra",
+    email: "vikram@cse.ac.in",
+    course: "UI/UX Design",
+    courseCode: "CP3079",
+    position: "Professor",
+    contactInfo: { email: "vikram@cse.ac.in", phone: "1234567897" },
+    areasOfExpertise: ["UI/UX", "Design"],
+    classesHandled: [
+      { subject: "UI/UX Design", semester: "8", section: "A", year: "2023" }
+    ],
+    dob: new Date("1970-12-05"),
+    dateOfJoining: new Date("1998-06-01"),
+    department: "CSE",
+    gender: "Male",
+    profilePicUrl: "",
+    isActive: true,
+    scaleOfPay: "UGC Scale",
+    presentPay: "170000",
+    natureOfAppointment: "Permanent"
+  }
 ];
 
 const initializeFaculty = async () => {

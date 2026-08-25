@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 
 const manualContent = {
@@ -59,50 +59,163 @@ Click "Reset"
 → Updates your login credentials.
 
 👨‍🏫 Only the logged-in HOD can reset their own password.`,
-  // Add more routes and their manual content as needed
+  '/faculty/coordinator/rooms': `ROOM MANAGEMENT — QUICK GUIDE
+
+ADD / EDIT ROOM
+• Building, Floor, Room Number, Physical Capacity are required.
+• Building defaults to "Main Block" if left blank.
+• Click Add or Update to save.
+
+ROOM TABLE
+• Physical Capacity: max seats the room can hold.
+• Calculated Capacity: available seats from the saved layout (shows "-" until a layout exists).
+
+ACTIONS
+• Edit — load room into the form above.
+• Delete — removes room and all saved layouts (confirm first).
+• Layout — open the Room Layout Designer for that room.
+
+📌 Create rooms here first, then design layouts before generating seating arrangements.`,
+  '/faculty/coordinator/rooms/:roomId/layout': `ROOM LAYOUT DESIGNER — QUICK GUIDE
+
+GETTING STARTED
+1. Click Edit Layout to enter edit mode.
+2. Pick a tool from the left sidebar (Seat, Bench, Wall, Partition, Eraser).
+3. Click grid cells to place items. Use Pointer to select.
+4. Click Save Layout when finished.
+
+CLICK A SEAT → PROPERTIES (right panel)
+• Label — seat ID (e.g. A1, B2); editable inline or in panel.
+• Status — Available | Disabled | Reserved | Broken | Blocked.
+• Position — column & row; adjust with +/- buttons.
+• Size — width & height (walls/partitions only).
+• Lock — prevent accidental edits.
+• Bench Info — seats per bench when applicable.
+
+VIEW MODE
+• Layout View — inspect layout; click any element to see read-only info.
+• Allocated Students — click a seat to see assigned student details (after seating is generated).
+• Print — exports room details + layout grid + legend.
+
+TOOLS (left sidebar)
+• Pointer — select / multi-select (Shift+click or drag).
+• Seat — single chair (capacity +1).
+• Bench — linked seats (choose 1–4 seats per bench).
+• Wall / Partition — click-drag to draw.
+• Eraser — remove element.
+• Seat Lock Mode — lock layout; only labels can change.
+
+GRID & TEMPLATES
+• Rows / Columns — resize grid (+/− buttons).
+• Configure Labels — set start labels & fill series (A,B,C or Front-1, Front-2…).
+• Row/Col order — toggle A-Z / Z-A and 1-N / N-1.
+• Templates — Blank, Classroom, Lab, Bench Layout; save/load custom templates.
+
+EDITING SHORTCUTS
+• Right-click cell — insert/delete row/col, copy, paste, duplicate.
+• Ctrl+Z / Ctrl+Y — undo / redo.
+• Ctrl+C / X / V — copy, cut, paste selection.
+• Delete key — remove selected element.
+• Ctrl+Scroll — zoom canvas.
+• Double-click seat — quick label edit.
+
+MULTI-SELECT (edit mode)
+• Shift+click or drag with Pointer.
+• Lock/Unlock, Shift, Copy, Cut, Delete Group from properties panel.
+
+VERSIONS & CAPACITY
+• Save creates a new version; restore older versions from the right panel.
+• Toolbar shows calculated vs physical capacity; warns if layout exceeds room capacity.
+
+📌 Available seats (status = Available) are used when generating seating arrangements.`,
 };
 
-// Pages where User Manual button should be hidden
 const hiddenPages = [
   '/',
-  '/about', 
+  '/about',
   '/faculty/login',
   '/hod/login',
-  '/coordinator/reset-password'
+  '/coordinator/reset-password',
 ];
 
+const getManualKey = (pathname) => {
+  if (/\/coordinator\/rooms\/[^/]+\/layout$/.test(pathname)) {
+    return '/faculty/coordinator/rooms/:roomId/layout';
+  }
+  if (pathname === '/faculty/coordinator/rooms') {
+    return '/faculty/coordinator/rooms';
+  }
+  return pathname;
+};
+
 const UserManual = () => {
-  const [open, setOpen] = useState(false);
   const location = useLocation();
-  const content = manualContent[location.pathname] || 'User manual for this page is coming soon.';
-  
-  // Hide the component entirely on specified pages
-  if (hiddenPages.includes(location.pathname)) {
+  const manualKey = getManualKey(location.pathname);
+  const isRoomManagementPage = manualKey === '/faculty/coordinator/rooms';
+  const isLayoutPage = manualKey === '/faculty/coordinator/rooms/:roomId/layout';
+  const isSupportedPage = isRoomManagementPage || isLayoutPage;
+
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isLayoutPage) return;
+    const stored = typeof window !== 'undefined' ? sessionStorage.getItem('roomLayoutUserManualOpen') : null;
+    setOpen(stored === 'true');
+  }, [isLayoutPage]);
+
+  useEffect(() => {
+    if (!isLayoutPage) return;
+    if (typeof window !== 'undefined') {
+      sessionStorage.setItem('roomLayoutUserManualOpen', open ? 'true' : 'false');
+    }
+  }, [isLayoutPage, open]);
+
+  useEffect(() => {
+    if (!isSupportedPage) return;
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isSupportedPage]);
+
+  const content = useMemo(() => {
+    return manualContent[manualKey] || 'User manual for this page is coming soon.';
+  }, [manualKey]);
+
+  const subtitle = isLayoutPage
+    ? 'Room Layout Designer guidance'
+    : 'Room Management guidance';
+
+  if (hiddenPages.includes(location.pathname) || !isSupportedPage) {
     return null;
   }
 
   return (
     <>
-      {/* Slide-up panel */}
       <div
-        className={`fixed left-0 right-0 bottom-0 z-50 transition-transform duration-300 ease-in-out bg-white shadow-2xl border-t border-gray-200 max-h-[60vh] overflow-y-auto px-6 py-4
-          ${open ? 'translate-y-0' : 'translate-y-full'}
-        `}
+        className={`fixed top-16 right-6 z-50 w-[min(420px,calc(100%-3rem))] h-[calc(100vh-5rem)] rounded-3xl bg-white shadow-2xl border border-slate-200 transition-transform duration-300 ease-in-out overflow-hidden ${
+          open ? 'translate-x-0' : 'translate-x-[110%]'
+        }`}
         style={{ pointerEvents: open ? 'auto' : 'none' }}
       >
-        <div className="flex justify-between items-center mb-2">
-          <h2 className="text-lg font-semibold">User Manual</h2>
+        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-4 bg-slate-50">
+          <div>
+            <h2 className="text-lg font-semibold text-slate-900">User Manual</h2>
+            <p className="text-xs text-slate-500">{subtitle}</p>
+          </div>
           <button
-            className="text-gray-500 hover:text-gray-700 text-2xl font-bold focus:outline-none"
+            className="text-slate-500 hover:text-slate-900 text-xl font-bold focus:outline-none"
             onClick={() => setOpen(false)}
             aria-label="Close user manual"
           >
-            &times;
+            ✕
           </button>
         </div>
-        <div className="text-gray-700 whitespace-pre-line">{content}</div>
+        <div className="h-full overflow-y-auto px-4 py-4 text-slate-700 whitespace-pre-line text-sm leading-relaxed">
+          {content}
+        </div>
       </div>
-      {/* Open button */}
       <button
         className="fixed bottom-6 right-6 z-50 bg-blue-600 text-white px-4 py-2 rounded-full shadow-lg hover:bg-blue-700 transition-colors"
         onClick={() => setOpen(true)}
@@ -115,4 +228,4 @@ const UserManual = () => {
   );
 };
 
-export default UserManual; 
+export default UserManual;

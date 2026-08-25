@@ -20,6 +20,7 @@ import DutyAssignment from './pages/coordinator/DutyAssignment';
 import SeatingPlan from './pages/coordinator/SeatingPlan';
 import RoomManagement from './pages/coordinator/RoomManagement';
 import ExamView from './pages/coordinator/ExamView';
+import RoomLayoutPage from './pages/coordinator/RoomLayoutPage';
 import CoordinatorResetPassword from './pages/coordinator/CoordinatorResetPassword';
 import AnswerSheetRequest from './pages/coordinator/AnswerSheetRequest';
 import SubjectAssignment from './pages/coordinator/SubjectAssignment';
@@ -118,6 +119,8 @@ const AppContent = () => {
               <Route path="coordinator/seating-arrangement" element={<SeatingArrangement />} />
               <Route path="coordinator/seating-plan" element={<SeatingPlan />} />
               <Route path="coordinator/rooms" element={<RoomManagement />} />
+              <Route path="coordinator/rooms/:roomId/layout" element={<RoomLayoutPage />} />
+
               <Route path="coordinator/assign-qpsetter" element={<AssignQPSetterTopLevel />} />
               <Route path="coordinator/letters" element={<AnswerSheetRequest />} />
               <Route path="coordinator/settlement" element={<SettlementAllPages />} />
