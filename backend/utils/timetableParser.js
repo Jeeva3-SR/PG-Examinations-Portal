@@ -242,7 +242,8 @@ function normalizeSessionsForCommit(sessions) {
 
     return {
       date: dateObj,
-      day: session.day || dateObj.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }),
+      // Always derive the weekday from the date (a client-sent day can be stale after a date edit)
+      day: dateObj.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }),
       session: session.session,
       courseCode: session.courseCode.trim().toUpperCase(),
       courseName: session.courseName.trim(),

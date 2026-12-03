@@ -507,6 +507,15 @@ exports.autoGenerateTimetable = async (req, res) => {
     }
 
     const wantedTypes = new Set((examTypes || []).map(normalizeExamType));
+    // A course row is either Regular or Arrear (courseCode is unique). This option adds an
+    // Arrear paper for every Regular course, placed in the same slot as the regular paper.
+    if (req.body.addArrearForRegular) {
+      const arrearCodes = new Set(courses.filter((c) => normalizeExamType(c.type) === 'Arrear').map((c) => c.courseCode));
+      courses = [...courses, ...courses
+        .filter((c) => normalizeExamType(c.type) === 'Regular' && !arrearCodes.has(c.courseCode))
+        .map((c) => ({ ...c, type: 'Arrear', studentCount: 0 }))];
+      wantedTypes.add('Arrear');
+    }
     let candidates = courses.map((c) => ({
       courseCode: c.courseCode,
       courseName: c.courseName,

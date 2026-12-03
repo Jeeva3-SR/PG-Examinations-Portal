@@ -8,7 +8,7 @@
  * Rules:
  *  - Exams are placed in chronological slots (date x FN/AN) between startDate and endDate.
  *  - Sundays (and optionally Saturdays) and listed holidays are skipped.
- *  - Two exams of the same group (specialization + semester) never fall on the same day,
+ *  - Two exams of the same specialization never fall on the same day,
  *    and are at least `minGapDays` calendar days apart.
  *  - An Arrear/Supplementary paper is placed in the same slot as the Regular paper of
  *    the same course when `arrearWithRegular` is on (same question paper, same time).
@@ -30,8 +30,9 @@ const dayKeyToDate = (key) => new Date(`${key}T00:00:00.000Z`);
 const weekdayName = (key) =>
   dayKeyToDate(key).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
 
-const groupKeyOf = (course) =>
-  `${String(course.specialization || 'General').trim().toLowerCase()}|${String(course.semester || '').trim().toLowerCase()}`;
+// Exams are grouped by specialization (exams have no semester field, so grouping by
+// semester as well would let a new course land on the same day as an existing exam).
+const groupKeyOf = (course) => String(course.specialization || 'General').trim().toLowerCase();
 
 const daysBetween = (a, b) => Math.round((dayKeyToDate(b) - dayKeyToDate(a)) / DAY_MS);
 
@@ -43,7 +44,7 @@ function buildSlots({ startDate, endDate, sessions, holidays, excludeSundays, ex
   if (endKey && endKey < startKey) throw new Error('endDate must be on or after startDate');
 
   const holidaySet = new Set((holidays || []).map(toDayKey).filter(Boolean));
-  const slotSessions = (sessions && sessions.length ? sessions : ['FN', 'AN']).filter((s) => ['FN', 'AN'].includes(s));
+  const slotSessions = (Array.isArray(sessions) ? sessions : ['FN', 'AN']).filter((s) => ['FN', 'AN'].includes(s));
   if (!slotSessions.length) throw new Error('At least one of FN / AN must be selected');
 
   const slots = [];

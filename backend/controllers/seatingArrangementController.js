@@ -351,10 +351,14 @@ exports.getRoomMap = async (req, res) => {
     const elements = layout?.elements || [];
     let seats;
     if (elements.length) {
+      // Number unlabelled seats the same way the seat engine does (counting available seats only)
+      let availableIndex = 0;
       seats = elements
         .filter((el) => el.type === 'Seat' || el.type === 'Bench')
-        .map((el, i) => {
-          const label = String(el.label || '').trim() || String(i + 1);
+        .map((el) => {
+          const isAvailable = el.status === 'Available';
+          const fallback = isAvailable ? String(++availableIndex) : '—';
+          const label = String(el.label || '').trim() || fallback;
           const who = occupant.get(String(el.id)) || occupant.get(`label:${label}`) || null;
           return {
             seatId: String(el.id),

@@ -61,6 +61,7 @@ const TimetableUpload = ({ onUploadSuccess, departmentOptions = [] }) => {
     onlyUnscheduled: true,
     defaultDepartment: departmentOptions[0] || '',
     arrearWithRegular: true,
+    addArrearForRegular: false,
   });
 
   useEffect(() => {
@@ -229,6 +230,8 @@ const TimetableUpload = ({ onUploadSuccess, departmentOptions = [] }) => {
       updated[index] = {
         ...updated[index],
         [field]: value,
+        // Keep the weekday in step with the date
+        ...(field === 'date' && value ? { day: new Date(`${value}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }) } : {}),
         needsReview: field === 'courseCode' || field === 'courseName'
           ? !value || !updated[index][field === 'courseCode' ? 'courseName' : 'courseCode']
           : updated[index].needsReview,
@@ -282,7 +285,7 @@ const TimetableUpload = ({ onUploadSuccess, departmentOptions = [] }) => {
     try {
       const payload = previewExams.map((exam) => ({
         date: new Date(exam.date).toISOString(),
-        day: exam.day || new Date(exam.date).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }),
+        day: new Date(exam.date).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }),
         session: exam.session,
         courseCode: exam.courseCode.trim().toUpperCase(),
         courseName: exam.courseName.trim(),
@@ -374,14 +377,18 @@ const TimetableUpload = ({ onUploadSuccess, departmentOptions = [] }) => {
             </div>
             <div className="flex items-center gap-3">
               <span className="font-medium">Exam types:</span>
-              {EXAM_TYPES.map((t) => (
+              {/* Courses are stored as Regular or Arrear; supplementary / re-exams are added by hand */}
+              {['Regular', 'Arrear'].map((t) => (
                 <label key={t} className="flex items-center gap-1">
-                  <input type="checkbox" checked={autoOptions.examTypes.includes(t)} onChange={() => toggleInList('examTypes', t)} /> {t}
+                  <input type="checkbox" checked={autoOptions.examTypes.includes(t)} onChange={() => toggleInList('examTypes', t)} /> {t} courses
                 </label>
               ))}
             </div>
             <label className="flex items-center gap-1">
               <input type="checkbox" checked={autoOptions.excludeSaturdays} onChange={(e) => setAuto('excludeSaturdays', e.target.checked)} /> No exams on Saturdays
+            </label>
+            <label className="flex items-center gap-1" title="Adds an Arrear exam for each Regular course, in the same slot as its regular paper">
+              <input type="checkbox" checked={autoOptions.addArrearForRegular} onChange={(e) => setAuto('addArrearForRegular', e.target.checked)} /> Also add an arrear paper for every regular course
             </label>
             <label className="flex items-center gap-1">
               <input type="checkbox" checked={autoOptions.arrearWithRegular} onChange={(e) => setAuto('arrearWithRegular', e.target.checked)} /> Arrear with its regular paper

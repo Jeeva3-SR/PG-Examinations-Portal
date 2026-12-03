@@ -210,7 +210,7 @@ const Claims = () => {
           )}
           <div className="flex justify-center mt-8">
             <Link 
-              to="/settlement-all-pages" 
+              to="/faculty/coordinator/settlement" 
               target="_blank" 
               className="bg-green-600 text-white px-4 py-2 rounded shadow hover:bg-green-700 transition"
             >

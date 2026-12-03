@@ -101,7 +101,15 @@ exports.getCombinedCourses = async (req, res) => {
 // POST /api/courses/sync-combined — upsert the combined DB courses into this portal's course list (item 5)
 exports.syncCombinedCourses = async (req, res) => {
   try {
-    const courses = await combinedDb.fetchCombinedCourses();
+    const fetched = await combinedDb.fetchCombinedCourses();
+    // courseCode is unique here: if the timetable module lists a code as both Regular and
+    // Arrear, keep the Regular row (arrear papers are scheduled with "Add arrear paper").
+    const byCode = new Map();
+    fetched.forEach((c) => {
+      const prev = byCode.get(c.courseCode);
+      if (!prev || (prev.type === 'Arrear' && c.type === 'Regular')) byCode.set(c.courseCode, c);
+    });
+    const courses = [...byCode.values()];
     const now = new Date();
     const ops = courses.map((c) => ({
       updateOne: {
@@ -113,7 +121,8 @@ exports.syncCombinedCourses = async (req, res) => {
     const result = ops.length ? await Course.bulkWrite(ops, { ordered: false }) : { upsertedCount: 0, modifiedCount: 0 };
     res.json({
       message: `Synced ${courses.length} course(s) from the timetable module`,
-      fetched: courses.length,
+      fetched: fetched.length,
+      uniqueCourses: courses.length,
       inserted: result.upsertedCount || 0,
       updated: result.modifiedCount || 0,
     });

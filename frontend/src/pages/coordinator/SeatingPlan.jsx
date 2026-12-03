@@ -184,8 +184,15 @@ const SeatingPlan = () => {
       info = {};
     }
     try {
+      // Rooms can be shared with other courses in the same slot: print every course in those rooms
       const saved = await api.get(`/api/seating-arrangement/by-entry/${entryId}`);
-      downloadSeatingPdf(saved.data, info, `seating-${saved.data[0]?.courseCode || 'plan'}-${date}.pdf`);
+      const myRooms = new Set(saved.data.map((a) => a.roomNumber));
+      let all = saved.data;
+      if (date && slot?.session) {
+        const slotRes = await api.get('/api/seating-arrangement/by-date-session', { params: { date, session: slot.session } });
+        all = (slotRes.data.arrangements || []).filter((a) => myRooms.has(a.roomNumber));
+      }
+      downloadSeatingPdf(all, info, `seating-${saved.data[0]?.courseCode || 'plan'}-${date}.pdf`);
     } catch (err) {
       setError('Could not build the PDF. Please try again.');
     }

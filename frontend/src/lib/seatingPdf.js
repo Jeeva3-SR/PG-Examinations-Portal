@@ -59,20 +59,34 @@ export function buildSeatingPdf(arrangements, info = {}) {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(10);
     doc.text(`Date: ${fmtDate(room.date)}`, 14, 35);
-    doc.text(`Session: ${room.session}`, 70, 35);
-    doc.text(`Room: ${room.roomNumber}${room.floor ? ` (${room.floor})` : ''}`, 110, 35);
+    doc.text(`Session: ${room.session}`, 62, 35);
     doc.text(`Candidates: ${room.students.length}`, pageWidth - 14, 35, { align: 'right' });
-    doc.text(`Course code(s): ${room.courses.join(', ')}${room.types.length ? `   |   ${room.types.join(' / ')}` : ''}`, 14, 41);
+    // Long room / floor names and course lists wrap instead of overlapping
+    const usable = pageWidth - 28;
+    const roomLines = doc.splitTextToSize(`Room: ${room.roomNumber}${room.floor ? ` (${room.floor})` : ''}`, usable);
+    const courseLines = doc.splitTextToSize(`Course code(s): ${room.courses.join(', ')}${room.types.length ? `   |   ${room.types.join(' / ')}` : ''}`, usable);
+    doc.text(roomLines, 14, 41);
+    const courseY = 41 + roomLines.length * 5;
+    doc.text(courseLines, 14, courseY);
+    const tableStart = courseY + courseLines.length * 5;
+    const firstPage = doc.internal.getNumberOfPages();
+    const roomTag = `Room ${room.roomNumber} · ${fmtDate(room.date)} · ${room.session} (continued)`;
 
     autoTable(doc, {
-      startY: 45,
+      startY: tableStart,
       head: [['S.No', 'Seat No', 'Register No', 'Name of the Candidate', 'Course Code', 'Category']],
       body: room.students.map((s, i) => [i + 1, s.seatNo ?? '', s.regNo ?? '', s.studentName || s.name || '', s.courseCode || '', s.category || '']),
       styles: { fontSize: 9, cellPadding: 1.6, lineColor: [180, 180, 180], lineWidth: 0.1 },
       headStyles: { fillColor: [30, 58, 138], textColor: 255, fontStyle: 'bold' },
       columnStyles: { 0: { cellWidth: 12, halign: 'center' }, 1: { cellWidth: 18, halign: 'center' }, 2: { cellWidth: 32 }, 4: { cellWidth: 24 }, 5: { cellWidth: 26 } },
-      margin: { left: 14, right: 14, bottom: 40 },
+      margin: { top: 22, left: 14, right: 14, bottom: 40 },
       didDrawPage: () => {
+        // Continuation pages say which hall they belong to
+        if (doc.internal.getNumberOfPages() > firstPage) {
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(10);
+          doc.text(roomTag, 14, 14);
+        }
         // Signature block on every page of the room
         const y = pageHeight - 30;
         doc.setFontSize(9);
@@ -93,6 +107,15 @@ export function buildSeatingPdf(arrangements, info = {}) {
       },
     });
   });
+
+  const total = doc.internal.getNumberOfPages();
+  for (let i = 1; i <= total; i += 1) {
+    doc.setPage(i);
+    doc.setFontSize(7);
+    doc.setTextColor(130);
+    doc.text(`Page ${i} of ${total}`, pageWidth - 14, pageHeight - 8, { align: 'right' });
+    doc.setTextColor(0);
+  }
 
   return doc;
 }

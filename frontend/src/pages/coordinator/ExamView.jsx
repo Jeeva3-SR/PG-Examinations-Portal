@@ -15,7 +15,7 @@ const DEPARTMENT_OPTIONS = [
   'Electrical Engineering',
 ];
 
-const DUPLICATE_ALERT = 'This exam entity is already present. Same date, session slot, department, and course code cannot be duplicated.';
+const DUPLICATE_ALERT = 'This exam entity is already present. Same date, session slot, department, course code and exam type cannot be duplicated.';
 
 const VIEW_FILTERS = [
   { id: 'all', label: 'All' },
