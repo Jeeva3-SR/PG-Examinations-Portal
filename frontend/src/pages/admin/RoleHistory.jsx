@@ -27,7 +27,8 @@ const RoleHistoryPage = () => {
   };
 
   const filteredLogs = historyLogs.filter((log) => {
-    const matchesFilter = roleFilter === 'all' || log.role === roleFilter;
+    const matchesFilter = roleFilter === 'all' || log.role === roleFilter
+      || (roleFilter === 'Coordinator' && log.role === 'Assistant Coordinator');
     
     // Allows searching by either Name or Faculty ID
     const nameMatch = log.facultyName?.toLowerCase().includes(searchQuery.toLowerCase());
@@ -85,7 +86,8 @@ const RoleHistoryPage = () => {
             <div className="flex gap-4 items-center">
               {[
                 { label: 'All ', value: 'all' },
-                { label: 'Coordinators Only', value: 'Coordinator' },
+                { label: 'Coordinators (all)', value: 'Coordinator' },
+                { label: 'Assistant Coordinators', value: 'Assistant Coordinator' },
                 { label: 'HOD Only', value: 'HoD' }
               ].map((opt) => (
                 <label key={opt.value} className="inline-flex items-center space-x-2 cursor-pointer select-none group">
@@ -152,6 +154,7 @@ const RoleHistoryPage = () => {
                       <span className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-wider border ${
                         log.role === 'HoD' ? 'bg-purple-50 text-purple-700 border-purple-200' :
                         log.role === 'Coordinator' ? 'bg-blue-50 text-blue-700 border-blue-200' :
+                        log.role === 'Assistant Coordinator' ? 'bg-sky-50 text-sky-700 border-sky-200' :
                         'bg-slate-50 text-slate-600 border-slate-200'
                       }`}>
                         {log.role === 'HoD' ? 'HOD' : log.role}

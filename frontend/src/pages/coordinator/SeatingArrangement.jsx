@@ -13,8 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../../components/ui/Select';
-import { jsPDF } from 'jspdf';
-import autoTable from 'jspdf-autotable';
+import { downloadSeatingPdf } from '../../lib/seatingPdf';
 
 const sessionOptions = [
   { value: 'FN', label: 'FN' },
@@ -111,37 +110,17 @@ const SeatingArrangement = () => {
     }
   };
 
-  const downloadPDF = () => {
+  // Item 16: formatted PDF with HoD signature space and the generating coordinator's name
+  const downloadPDF = async () => {
     if (!arrangements.length) return;
-
-    const doc = new jsPDF();
-    let y = 10;
-
-    arrangements.forEach((room, idx) => {
-      if (idx > 0) doc.addPage();
-
-      doc.setFontSize(16);
-      doc.text(`Room: ${room.roomNumber} (${room.floor})`, 14, y);
-      doc.setFontSize(12);
-      doc.text(`Date: ${new Date(room.date).toLocaleDateString()} | Session: ${room.session}`, 14, y + 8);
-
-      autoTable(doc, {
-        startY: y + 14,
-        head: [['Seat No', 'Reg No', 'Name', 'Course Code', 'Specialization']],
-        body: room.students.map(s => [
-          s.seatNo,
-          s.regNo,
-          s.studentName,
-          s.courseCode,
-          s.specialization
-        ]),
-        styles: { fontSize: 11, cellPadding: 2 },
-        headStyles: { fillColor: [41, 128, 185], textColor: 255, fontStyle: 'bold' },
-        margin: { left: 14, right: 14 }
-      });
-    });
-
-    doc.save('seating-arrangement.pdf');
+    let info = {};
+    try {
+      const res = await api.get('/api/seating-arrangement/print-info', { params: { date, session } });
+      info = res.data;
+    } catch {
+      info = {};
+    }
+    downloadSeatingPdf(arrangements, info, `seating-${date}-${session}.pdf`);
   };
 
   return (
@@ -251,6 +230,7 @@ const SeatingArrangement = () => {
                           <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
                           <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Session</th>
                           <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Floor</th>
+                          <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Course</th>
                           <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Total Students</th>
                           <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
                         </tr>
@@ -262,14 +242,21 @@ const SeatingArrangement = () => {
                             <td className="px-4 py-2 whitespace-nowrap">{new Date(room.date).toLocaleDateString()}</td>
                             <td className="px-4 py-2 whitespace-nowrap">{room.session}</td>
                             <td className="px-4 py-2 whitespace-nowrap">{room.floor}</td>
+                            <td className="px-4 py-2 whitespace-nowrap">{room.courseCode}{room.candidateType && room.candidateType !== 'Mixed' ? ` (${room.candidateType})` : ''}</td>
                             <td className="px-4 py-2 whitespace-nowrap">{room.students.length}</td>
                             <td className="px-4 py-2 whitespace-nowrap">
                               <button
-                                onClick={() => navigate(`/duties?date=${encodeURIComponent(room.date)}&session=${room.session}`)}
+                                onClick={() => navigate(`/faculty/coordinator/duties?date=${encodeURIComponent(room.date)}&session=${room.session}`)}
                                 className="inline-flex items-center gap-1 text-indigo-600 hover:text-indigo-800 text-xs font-medium bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-lg transition-colors"
                               >
                                 <UserPlus size={14} />
                                 Assign Invigilator
+                              </button>
+                              <button
+                                onClick={() => navigate(`/faculty/coordinator/seat-map?date=${String(room.date).slice(0, 10)}&session=${room.session}&room=${encodeURIComponent(room.roomNumber)}`)}
+                                className="ml-2 inline-flex items-center gap-1 text-emerald-700 hover:text-emerald-900 text-xs font-medium bg-emerald-50 hover:bg-emerald-100 px-3 py-1.5 rounded-lg transition-colors"
+                              >
+                                Seat Map
                               </button>
                             </td>
                           </tr>

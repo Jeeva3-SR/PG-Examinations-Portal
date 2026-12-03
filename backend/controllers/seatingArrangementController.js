@@ -99,9 +99,17 @@ exports.getRooms = async (req, res) => {
 
 // GET /api/seating-arrangement/room-availability?date&session[&entryId] (item 10)
 exports.getRoomAvailability = async (req, res) => {
-  const { date, session, entryId, strategy } = req.query;
-  if (!date || !session) return res.status(400).json({ error: 'date and session are required' });
+  const { entryId, strategy } = req.query;
+  let { date, session } = req.query;
   try {
+    if ((!date || !session) && entryId) {
+      const entry = await StudentInput.findById(entryId, 'date session').lean();
+      if (entry) {
+        date = entry.date;
+        session = entry.session;
+      }
+    }
+    if (!date || !session) return res.status(400).json({ error: 'date and session (or entryId) are required' });
     const result = await getRoomAvailability(date, session, { excludeEntryId: entryId });
     if (strategy) {
       // Seats usable with the chosen strategy (e.g. one per bench halves a room)
@@ -111,7 +119,7 @@ exports.getRoomAvailability = async (req, res) => {
         room.strategyCapacity = room.status === 'booked-external' ? 0 : capacityFor(layout?.elements || [], strategy, room.capacity, occupied);
       }));
     }
-    res.json(result);
+    res.json({ ...result, date, session });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -234,6 +242,9 @@ exports.generateFromExcel = async (req, res) => {
       strategy: chosenStrategy,
       candidateMode,
       generatedBy: actor,
+      date: entry.date,
+      session: entry.session,
+      courseCode: entry.courseCode,
       warnings,
     });
   } catch (err) {
@@ -360,7 +371,7 @@ exports.getRoomMap = async (req, res) => {
       seats = Array.from({ length: capacity }, (_, i) => {
         const label = String(i + 1);
         const who = occupant.get(`label:${label}`) || null;
-        return { seatId: label, label, x: (i % 6) * 70, y: Math.floor(i / 6) * 60, width: 60, height: 50, benchId: '', status: who ? 'occupied' : 'free', occupant: who };
+        return { seatId: label, label, x: i % 6, y: Math.floor(i / 6), width: 1, height: 1, benchId: '', status: who ? 'occupied' : 'free', occupant: who };
       });
     }
 

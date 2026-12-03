@@ -91,7 +91,16 @@ const PencilIcon = ({ className = 'w-4 h-4' }) => (
   </svg>
 );
 
-const isDuplicateExam = (exams, { date, session, courseCode, department, excludeId }) => {
+const EXAM_TYPES = ['Regular', 'Arrear', 'Supplementary', 'Re-Exam'];
+
+const EXAM_TYPE_BADGE = {
+  Regular: 'bg-emerald-100 text-emerald-800',
+  Arrear: 'bg-amber-100 text-amber-800',
+  Supplementary: 'bg-purple-100 text-purple-800',
+  'Re-Exam': 'bg-rose-100 text-rose-800',
+};
+
+const isDuplicateExam = (exams, { date, session, courseCode, department, examType, excludeId }) => {
   const code = String(courseCode).trim().toUpperCase();
   const dept = String(department || '').trim();
   return exams.some((e) => {
@@ -101,7 +110,8 @@ const isDuplicateExam = (exams, { date, session, courseCode, department, exclude
       toDateInputValue(e.date) === date &&
       e.session === session &&
       String(e.courseCode).trim().toUpperCase() === code &&
-      String(e.department || '').trim() === dept
+      String(e.department || '').trim() === dept &&
+      (e.examType || 'Regular') === (examType || 'Regular')
     );
   });
 };
@@ -139,7 +149,10 @@ const ExamView = () => {
     department: '',
     courseCode: '',
     courseName: '',
+    examType: 'Regular',
   });
+  // Item 9: show Regular and Arrear exams separately
+  const [typeFilter, setTypeFilter] = useState('All');
 
   const fetchExams = async () => {
     setLoading(true);
@@ -188,6 +201,7 @@ const ExamView = () => {
         department: '',
         courseCode: '',
         courseName: '',
+        examType: 'Regular',
       });
       fetchExams();
     } catch (error) {
@@ -206,6 +220,7 @@ const ExamView = () => {
       courseCode: exam.courseCode,
       courseName: exam.courseName,
       specialization: exam.specialization,
+      examType: exam.examType || 'Regular',
       originalDate: toDateInputValue(exam.date),
       originalSession: exam.session,
     });
@@ -234,6 +249,7 @@ const ExamView = () => {
       session: editForm.session,
       courseCode: editForm.courseCode,
       department: editForm.department,
+      examType: editForm.examType,
       excludeId: editingId,
     })) {
       alert(DUPLICATE_ALERT);
@@ -263,6 +279,7 @@ const ExamView = () => {
         courseCode: editForm.courseCode,
         courseName: editForm.courseName,
         specialization: editForm.specialization,
+        examType: editForm.examType || 'Regular',
       };
 
       if (changed) {
@@ -362,7 +379,8 @@ const ExamView = () => {
     }
   };
 
-  const filteredExams = exams.filter((e) => matchesViewFilter(e, viewFilter));
+  const filteredExams = exams.filter((e) => matchesViewFilter(e, viewFilter)
+    && (typeFilter === 'All' || (e.examType || 'Regular') === typeFilter));
 
   const renderRow = (e) => {
     const isEditing = editingId === e._id;
@@ -414,6 +432,9 @@ const ExamView = () => {
           </td>
           <td className="px-3 py-2">
             <input type="text" value={editForm.specialization} onChange={(el) => handleEditChange('specialization', el.target.value)} className="w-full p-1 border rounded text-sm" />
+            <select value={editForm.examType || 'Regular'} onChange={(el) => handleEditChange('examType', el.target.value)} className="w-full p-1 border rounded text-sm mt-1">
+              {EXAM_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+            </select>
           </td>
           <td className="px-3 py-2 text-xs text-slate-500">Editing</td>
           <td className="px-3 py-2 whitespace-nowrap text-sm text-slate-400">—</td>
@@ -448,7 +469,10 @@ const ExamView = () => {
           <span className="px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-xs font-medium">{e.session}</span>
         </td>
         <td className="px-6 py-4 text-sm text-slate-900 whitespace-normal min-w-[180px]">{e.department || 'Unassigned'}</td>
-        <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-900">{e.courseCode}</td>
+        <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-900">
+          {e.courseCode}
+          <span className={`ml-2 px-2 py-0.5 rounded-full text-[10px] font-semibold ${EXAM_TYPE_BADGE[e.examType || 'Regular'] || 'bg-slate-100 text-slate-700'}`}>{e.examType || 'Regular'}</span>
+        </td>
         <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-900">{e.courseName}</td>
         <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-900">{e.specialization}</td>
         <td className="px-6 py-4 whitespace-nowrap text-sm">
@@ -528,6 +552,9 @@ const ExamView = () => {
                 ))}
               </select>
               <input type="text" name="courseName" placeholder="Course Name" value={newExam.courseName} readOnly className="p-2 border rounded-md bg-gray-50" />
+              <select name="examType" value={newExam.examType} onChange={handleNewExamChange} className="p-2 border rounded-md" aria-label="Exam type">
+                {EXAM_TYPES.map((t) => <option key={t} value={t}>{t} exam</option>)}
+              </select>
             </div>
             <button onClick={handleAddExam} className="mt-4 px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700">Add Exam</button>
           </div>
@@ -537,6 +564,10 @@ const ExamView = () => {
               <h2 className="text-xl font-semibold tracking-wide text-slate-900">Exam List</h2>
               <div className="flex flex-wrap items-center gap-2">
                 <button type="button" onClick={() => setReportModalOpen(true)} className="px-4 py-1.5 rounded-full text-sm font-medium bg-slate-800 text-white hover:bg-slate-900 shadow">Print / PDF Report</button>
+                <select value={typeFilter} onChange={(el) => setTypeFilter(el.target.value)} className="px-3 py-1.5 rounded-full text-sm border border-slate-200 bg-white" aria-label="Exam type filter">
+                  <option value="All">All exam types</option>
+                  {EXAM_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+                </select>
                 {VIEW_FILTERS.map((option) => (
                   <button key={option.id} type="button" onClick={() => setViewFilter(option.id)} className={`px-3 py-1.5 rounded-full text-sm font-medium transition ${viewFilter === option.id ? 'bg-blue-600 text-white shadow' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}>
                      {option.label}

@@ -1,9 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import useAuthStore from '../../store/useAuthStore'; // Imported to log who made the change
-import { UserCheck, ShieldX, AlertTriangle, Filter, Search, AlertCircle, X } from 'lucide-react';
+import api from '../../lib/api';
+import { UserCheck, ShieldX, AlertTriangle, Filter, Search, AlertCircle, X, Crown } from 'lucide-react';
 
 const UserAssignments = () => {
-  const adminUser = useAuthStore((s) => s.user); // Fetching current active admin
   const [faculties, setFaculties] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -33,9 +32,8 @@ const UserAssignments = () => {
   }, [toast.isOpen]);
 
   const fetchFaculties = () => {
-    fetch('/api/faculty')
-      .then((res) => res.json())
-      .then((data) => {
+    api.get('/api/faculty')
+      .then(({ data }) => {
         const facultyArray = Array.isArray(data) ? data : (data.faculties || data.data || []);
         setFaculties(facultyArray);
         setLoading(false);
@@ -74,53 +72,33 @@ const UserAssignments = () => {
     });
   };
 
+  // One server call changes the role, writes the role history and re-ranks
+  // coordinators (one chief, the rest assistants — item 3.1).
   const handleExecuteToggle = async () => {
-    const { dbId, facultyId, role, actionType } = confirmModal;
-    const targetedFaculty = faculties.find((f) => f._id === dbId);
-    if (!targetedFaculty) return;
-
-    const currentRoles = targetedFaculty.roles || ['faculty'];
-    
-    let updatedRoles = actionType === 'revoke'
-      ? currentRoles.filter((r) => r !== role)
-      : [...currentRoles, role];
-
-    if (updatedRoles.length === 0) updatedRoles.push('faculty');
-
+    const { facultyId, role, actionType } = confirmModal;
     try {
-      // 1. Sync with core Faculty endpoint
-      const response = await fetch(`/api/faculty/${dbId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ roles: updatedRoles }),
-      });
-
-      if (response.ok) {
-        // 2. Map structural enum string for RoleHistory DB Model requirements
-        const apiRoleString = role === 'hod' ? 'HoD' : role.charAt(0).toUpperCase() + role.slice(1);
-        const historyEndpoint = actionType === 'assign' ? '/api/role-history/assign' : '/api/role-history/revoke';
-
-        // 3. Write record entry timeline block to RoleHistory model
-        await fetch(historyEndpoint, {
-          method: actionType === 'assign' ? 'POST' : 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            facultyId: facultyId,
-            facultyName: targetedFaculty.name,
-            role: apiRoleString,
-            assignedBy: adminUser?.facultyId || 'ADMIN-001'
-          })
-        });
-
-        setFaculties((prev) =>
-          prev.map((f) => (f._id === dbId ? { ...f, roles: updatedRoles } : f))
-        );
+      if (actionType === 'make-chief') {
+        await api.post(`/api/faculty/${encodeURIComponent(facultyId)}/make-chief`);
+      } else {
+        await api.post(`/api/faculty/${encodeURIComponent(facultyId)}/roles`, { role, action: actionType });
       }
+      fetchFaculties();
     } catch (error) {
-      console.error('Failed processing access modification request:', error);
+      showWarning(error.response?.data?.error || 'Failed to update the role. Please try again.');
     } finally {
       setConfirmModal({ isOpen: false, dbId: null, facultyId: null, facultyName: '', role: '', actionType: '' });
     }
+  };
+
+  const initiateMakeChief = (faculty) => {
+    setConfirmModal({
+      isOpen: true,
+      dbId: faculty._id,
+      facultyId: faculty.facultyId,
+      facultyName: faculty.name,
+      role: 'chief coordinator',
+      actionType: 'make-chief',
+    });
   };
 
   const filteredFaculties = faculties.filter((faculty) => {
@@ -250,7 +228,7 @@ const UserAssignments = () => {
                               'bg-slate-50 text-slate-600 border-slate-200'
                             }`}
                           >
-                            {role === 'hod' ? 'HOD' : role}
+                            {role === 'hod' ? 'HOD' : role === 'coordinator' ? (faculty.coordinatorRank === 'assistant' ? 'Asst. Coordinator' : 'Coordinator') : role}
                           </span>
                         ))}
                       </div>
@@ -270,6 +248,16 @@ const UserAssignments = () => {
                           <><UserCheck className="w-3.5 h-3.5" /><span>Assign Coordinator</span></>
                         )}
                       </button>
+
+                      {isCoordinator && faculty.coordinatorRank === 'assistant' && (
+                        <button
+                          onClick={() => initiateMakeChief(faculty)}
+                          className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-xl text-[11px] font-black tracking-wide uppercase transition-all border bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100"
+                          title="Make this person the chief coordinator; the current chief becomes an assistant"
+                        >
+                          <Crown className="w-3.5 h-3.5" /><span>Make Chief</span>
+                        </button>
+                      )}
 
                       <button
                         onClick={() => initiateToggleRole(faculty, 'hod', assignedRoles)}
@@ -307,7 +295,7 @@ const UserAssignments = () => {
               <div className="flex-1 min-w-0">
                 <h4 className="text-sm font-black text-slate-900 tracking-tight uppercase">Confirm Assignment Action</h4>
                 <p className="text-xs text-slate-500 mt-2 leading-relaxed">
-                  Are you sure you want to <span className="font-bold text-slate-800">{confirmModal.actionType}</span> the role of{' '}
+                  Are you sure you want to <span className="font-bold text-slate-800">{confirmModal.actionType === 'make-chief' ? 'promote to' : confirmModal.actionType}</span> the role of{' '}
                   <span className="font-extrabold uppercase text-slate-900 px-1.5 py-0.5 bg-slate-100 rounded text-[10px]">
                     {confirmModal.role === 'hod' ? 'HOD' : confirmModal.role}
                   </span>{' '}

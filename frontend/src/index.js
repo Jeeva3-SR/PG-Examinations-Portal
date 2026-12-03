@@ -2,7 +2,11 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
 import App from './App';
+import { installAuthFetch } from './lib/authFetch';
 import reportWebVitals from './reportWebVitals';
+
+// Older pages call fetch('/api/...') directly; add the login token to those calls.
+installAuthFetch();
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(

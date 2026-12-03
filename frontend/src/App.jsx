@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, useLocation, Navigate } from 'react-router-dom';
 import { LazyMotion, domAnimation } from 'framer-motion';
 import useAuthStore from './store/useAuthStore';
 
@@ -30,7 +30,6 @@ import ConsolidatedExams from './pages/hod/ConsolidatedExams';
 import Letters from './pages/hod/FinalReports';
 import SignOff from './pages/hod/SignOff';
 import HODDashboard from './pages/hod/HODDashboard';
-import ApproveQPOrders from './pages/hod/ApproveQPOrders';
 import ResetPassword from './pages/hod/ResetPassword';
 
 // Core Faculty View Imports
@@ -56,6 +55,9 @@ import NotFound from './pages/NotFound';
 import ForgotPassword from './pages/ForgotPassword';
 import ResetPasswordForm from './pages/ResetPasswordForm';
 import ProtectedRoute from './components/ProtectedRoute';
+import RoleGate from './components/RoleGate';
+import SeatMap from './pages/coordinator/SeatMap';
+import AcoeLetters from './pages/coordinator/AcoeLetters';
 import AllFaculties from './pages/AllFaculties';
 import AllSubjects from './pages/AllSubjects';
 
@@ -109,31 +111,38 @@ const AppContent = () => {
               <Route path="all-faculties" element={<AllFaculties />} />
               <Route path="all-subjects" element={<AllSubjects />} />
 
-              {/* Coordinator Operations Namespace */}
-              <Route path="coordinator/dashboard" element={<Dashboard />} />
-              <Route path="coordinator/student-input" element={<StudentInput />} />
-              <Route path="coordinator/exams" element={<ExamView />} />
-              <Route path="coordinator/duties" element={<DutyAssignment />} />
-              <Route path="coordinator/claims" element={<Claims />} />
-              <Route path="coordinator/users" element={<UserManagement />} />
-              <Route path="coordinator/seating-arrangement" element={<SeatingArrangement />} />
-              <Route path="coordinator/seating-plan" element={<SeatingPlan />} />
-              <Route path="coordinator/rooms" element={<RoomManagement />} />
-              <Route path="coordinator/rooms/:roomId/layout" element={<RoomLayoutPage />} />
+              {/* Coordinator Operations Namespace — only faculty with the coordinator role (item 1) */}
+              <Route element={<RoleGate role="coordinator" />}>
+                <Route path="coordinator/dashboard" element={<Dashboard />} />
+                <Route path="coordinator/student-input" element={<StudentInput />} />
+                <Route path="coordinator/exams" element={<ExamView />} />
+                <Route path="coordinator/duties" element={<DutyAssignment />} />
+                <Route path="coordinator/claims" element={<Claims />} />
+                <Route path="coordinator/users" element={<UserManagement />} />
+                <Route path="coordinator/seating-arrangement" element={<SeatingArrangement />} />
+                <Route path="coordinator/seating-plan" element={<SeatingPlan />} />
+                <Route path="coordinator/seat-map" element={<SeatMap />} />
+                <Route path="coordinator/rooms" element={<RoomManagement />} />
+                <Route path="coordinator/rooms/:roomId/layout" element={<RoomLayoutPage />} />
 
-              <Route path="coordinator/assign-qpsetter" element={<AssignQPSetterTopLevel />} />
-              <Route path="coordinator/letters" element={<AnswerSheetRequest />} />
-              <Route path="coordinator/settlement" element={<SettlementAllPages />} />
-              <Route path="coordinator/subject-assignments" element={<SubjectAssignment />} />
-              <Route path="coordinator/reset-password" element={<CoordinatorResetPassword />} />
+                <Route path="coordinator/assign-qpsetter" element={<AssignQPSetterTopLevel />} />
+                <Route path="coordinator/letters" element={<AnswerSheetRequest />} />
+                <Route path="coordinator/acoe-letters" element={<AcoeLetters />} />
+                <Route path="coordinator/settlement" element={<SettlementAllPages />} />
+                <Route path="coordinator/subject-assignments" element={<SubjectAssignment />} />
+                <Route path="coordinator/reset-password" element={<CoordinatorResetPassword />} />
+              </Route>
 
-              {/* HOD Operations Namespace */}
-              <Route path="hod/dashboard" element={<HODDashboard />} />
-              <Route path="hod/consolidated-exams" element={<ConsolidatedExams />} />
-              <Route path="hod/approve-qporders" element={<ApproveQPOrders />} />
-              <Route path="hod/letters" element={<Letters />} />
-              <Route path="hod/signoff" element={<SignOff />} />
-              <Route path="hod/reset-password" element={<ResetPassword />} />
+              {/* HOD Operations Namespace — only faculty with the HoD role (item 1) */}
+              <Route element={<RoleGate role="hod" />}>
+                <Route path="hod/dashboard" element={<HODDashboard />} />
+                <Route path="hod/consolidated-exams" element={<ConsolidatedExams />} />
+                {/* Item 14: HoD approval of QP orders was removed */}
+                <Route path="hod/approve-qporders" element={<Navigate to="/faculty/hod/dashboard" replace />} />
+                <Route path="hod/letters" element={<Letters />} />
+                <Route path="hod/signoff" element={<SignOff />} />
+                <Route path="hod/reset-password" element={<ResetPassword />} />
+              </Route>
             </Route>
           </Route>
 

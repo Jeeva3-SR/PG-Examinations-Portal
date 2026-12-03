@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import api from '../../lib/api';
-import useAuthStore from '../../store/useAuthStore';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
+import { downloadSeatingPdf } from '../../lib/seatingPdf';
 import { m } from 'framer-motion';
 
 const handlePrint = () => {
@@ -15,7 +15,7 @@ const CATEGORY_COLORS = {
   'MIT Arrear': { bg: '#fce7f3', border: '#db2777', text: '#9d174d' },
 };
 
-const SeatCard = ({ student, number }) => {
+const SeatCard = ({ student }) => {
   const colors = CATEGORY_COLORS[student.category] || { bg: '#f8fafc', border: '#cbd5e1', text: '#334155' };
   return (
     <div
@@ -27,7 +27,7 @@ const SeatCard = ({ student, number }) => {
       }}
     >
       <span style={{ position: 'absolute', top: 2, left: 4, fontSize: 12, color: '#94a3b8' }}>
-        #{number}
+        {student.seatNo}
       </span>
       <span style={{ fontWeight: 600, fontSize: 12, color: colors.text, lineHeight: 1.2 }}>
         {student.regNo}
@@ -43,7 +43,7 @@ const SeatCard = ({ student, number }) => {
 
 const SEATS_PER_ROW = 6;
 
-const RoomPlan = ({ room }) => {
+const RoomPlan = ({ room, onOpenMap }) => {
   const rows = [];
   for (let i = 0; i < room.students.length; i += SEATS_PER_ROW) {
     rows.push(room.students.slice(i, i + SEATS_PER_ROW));
@@ -55,7 +55,12 @@ const RoomPlan = ({ room }) => {
           Room: {room.roomName}
         </h2>
         <span style={{ fontSize: 13, color: '#64748b' }}>
-          {room.students.length} students
+          {room.candidateType && room.candidateType !== 'Mixed' ? `${room.candidateType} · ` : ''}{room.students.length} students
+          {onOpenMap && (
+            <button type="button" onClick={() => onOpenMap(room.roomName)} className="print:hidden" style={{ marginLeft: 12, color: '#047857', fontWeight: 600 }}>
+              Open seat map →
+            </button>
+          )}
         </span>
       </div>
       <div style={{
@@ -65,8 +70,7 @@ const RoomPlan = ({ room }) => {
         {rows.map((row, ri) => (
           <div key={ri} style={{ display: 'flex', gap: 8, justifyContent: 'center', marginBottom: 8 }}>
             {row.map((student, si) => {
-              const seatNo = ri * SEATS_PER_ROW + si + 1;
-              return <SeatCard key={student.regNo} student={student} number={seatNo} />;
+              return <SeatCard key={student.regNo} student={student} />;
             })}
           </div>
         ))}
@@ -83,7 +87,14 @@ const SeatingPlan = () => {
   const [rooms, setRooms] = useState([]);
   const [roomName, setRoomName] = useState('');
   const [roomCapacity, setRoomCapacity] = useState('');
+  const navigate = useNavigate();
   const [strategy, setStrategy] = useState('round-robin');
+  // Item 9: keep Regular and Arrear candidates in separate rooms, or mix them
+  const [candidateMode, setCandidateMode] = useState('mixed');
+  const [availability, setAvailability] = useState(null);
+  const [warnings, setWarnings] = useState([]);
+  const [unplaced, setUnplaced] = useState([]);
+  const [slot, setSlot] = useState(null);
   const [loadingRooms, setLoadingRooms] = useState(false);
   const [arrangements, setArrangements] = useState([]);
   const [summary, setSummary] = useState(null);
@@ -96,7 +107,8 @@ const SeatingPlan = () => {
     api.get(`/api/seating-arrangement/by-entry/${entryId}`)
       .then(res => {
         if (res.data.length) {
-          const arr = res.data.map(r => ({ roomName: r.roomNumber, students: r.students.map(s => ({ regNo: s.regNo, name: s.studentName, category: s.category || '', seatNo: s.seatNo })) }));
+          const arr = res.data.map(r => ({ roomName: r.roomNumber, candidateType: r.candidateType, students: r.students.map(s => ({ regNo: s.regNo, name: s.studentName, category: s.category || '', seatNo: s.seatNo })) }));
+          setSlot({ date: res.data[0].date, session: res.data[0].session, courseCode: res.data[0].courseCode });
           setArrangements(arr);
           setSummary({ totalStudents: arr.reduce((sum, r) => sum + r.students.length, 0), roomsUsed: arr.length });
           setStep('result');
@@ -127,10 +139,13 @@ const SeatingPlan = () => {
     setError('');
     try {
       const res = await api.post('/api/seating-arrangement/generate-from-excel',
-        { entryId, rooms, strategy }
+        { entryId, rooms, strategy, candidateMode }
       );
       setArrangements(res.data.arrangements);
-      setSummary({ totalStudents: res.data.totalStudents, roomsUsed: res.data.roomsUsed });
+      setSummary({ totalStudents: res.data.totalStudents, roomsUsed: res.data.roomsUsed, seated: res.data.seated });
+      setWarnings(res.data.warnings || []);
+      setUnplaced(res.data.unplaced || []);
+      setSlot({ date: res.data.date, session: res.data.session, courseCode: res.data.courseCode });
       setStep('result');
     } catch (err) {
       setError(err.response?.data?.error || err.response?.data?.details || 'Failed to generate');
@@ -138,20 +153,47 @@ const SeatingPlan = () => {
     setLoading(false);
   };
 
+  // Item 10: load rooms with availability for this exam's date + session
   const loadSavedRooms = async () => {
     setLoadingRooms(true);
     setError('');
     try {
-      const res = await api.get('/api/rooms');
-      if (!res.data.length) {
+      const res = await api.get('/api/seating-arrangement/room-availability', { params: { entryId, strategy } });
+      setAvailability(res.data);
+      setSlot((prev) => prev || { date: res.data.date, session: res.data.session });
+      const usable = res.data.rooms.filter((r) => r.available);
+      if (!res.data.rooms.length) {
         setError('No saved rooms found. Add rooms in Room Management first.');
-      } else {
-        setRooms(res.data.map(r => ({ name: r.roomNumber, capacity: r.capacity })));
+      } else if (!usable.length) {
+        setError('All saved rooms are booked or full for this exam slot.');
       }
+      setRooms(usable.map((r) => ({ name: r.roomNumber, capacity: r.strategyCapacity ?? r.seatsFree, status: r.status })));
     } catch (err) {
       setError(err.response?.data?.error || err.response?.data?.message || 'Failed to load rooms');
     }
     setLoadingRooms(false);
+  };
+
+  const downloadPdf = async () => {
+    let info = {};
+    const date = slot?.date ? String(slot.date).slice(0, 10) : '';
+    try {
+      const res = await api.get('/api/seating-arrangement/print-info', { params: { date, session: slot?.session } });
+      info = res.data;
+    } catch {
+      info = {};
+    }
+    try {
+      const saved = await api.get(`/api/seating-arrangement/by-entry/${entryId}`);
+      downloadSeatingPdf(saved.data, info, `seating-${saved.data[0]?.courseCode || 'plan'}-${date}.pdf`);
+    } catch (err) {
+      setError('Could not build the PDF. Please try again.');
+    }
+  };
+
+  const openSeatMap = (roomNumber) => {
+    if (!slot) return;
+    navigate(`/faculty/coordinator/seat-map?date=${String(slot.date).slice(0, 10)}&session=${slot.session}&room=${encodeURIComponent(roomNumber)}`);
   };
 
   if (!entryId) {
@@ -213,12 +255,27 @@ const SeatingPlan = () => {
                 onChange={(e) => setStrategy(e.target.value)}
                 className="w-full md:w-64 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
               >
-                <option value="round-robin">Round Robin</option>
-                <option value="one-student-per-bench">One Student Per Bench</option>
-                <option value="two-students-per-bench">Two Students Per Bench</option>
-                <option value="alternate-bench">Alternate Bench</option>
-                <option value="serial-lab">Serial Lab</option>
-                <option value="anna-university">Anna University</option>
+                <option value="round-robin">Grid order (front to back)</option>
+                <option value="two-students-per-bench">Two per bench</option>
+                <option value="one-student-per-bench">One per bench</option>
+                <option value="alternate-bench">Alternate benches</option>
+                <option value="serial-lab">Serial (lab systems)</option>
+                <option value="spread">Spread out (BookMyShow / redBus style)</option>
+              </select>
+              <p className="text-xs text-gray-500 mt-1">
+                "One per bench" seats at most one student per bench. "Spread out" leaves gaps between students when the room has more seats than candidates.
+              </p>
+            </div>
+
+            <div className="mb-4">
+              <label className="block text-sm font-medium text-gray-600 mb-1">Regular and arrear candidates</label>
+              <select
+                value={candidateMode}
+                onChange={(e) => setCandidateMode(e.target.value)}
+                className="w-full md:w-64 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="mixed">Mix in the same rooms</option>
+                <option value="separate">Separate rooms for regular and arrear</option>
               </select>
             </div>
 
@@ -232,13 +289,32 @@ const SeatingPlan = () => {
                   <div key={r.name || i} className="flex items-center justify-between bg-gray-50 px-4 py-2 rounded-lg">
                     <span className="font-medium">{r.name}</span>
                     <div className="flex items-center gap-3">
-                      <span className="text-sm text-gray-500">Capacity: {r.capacity}</span>
+                      {r.status === 'partially-used' && (
+                        <span className="text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">shared with another course</span>
+                      )}
+                      <span className="text-sm text-gray-500">Free seats: {r.capacity}</span>
                       <button onClick={() => removeRoom(i)} className="text-red-500 hover:text-red-700 text-sm font-medium">
                         Remove
                       </button>
                     </div>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {availability && availability.rooms.some((r) => !r.available) && (
+              <div className="mb-4 p-3 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-700">
+                <p className="font-medium mb-1">Not available for this slot:</p>
+                <ul className="list-disc ml-5">
+                  {availability.rooms.filter((r) => !r.available).map((r) => (
+                    <li key={r.roomNumber}>
+                      {r.roomNumber} — {r.status === 'booked-external' ? `booked in the room booking module${r.booking?.purpose ? ` (${r.booking.purpose})` : ''}` : 'full'}
+                    </li>
+                  ))}
+                </ul>
+                {!availability.bookingModule.configured && (
+                  <p className="text-xs text-slate-500 mt-2">Room booking module not connected — only rooms used by this portal are checked.</p>
+                )}
               </div>
             )}
 
@@ -267,7 +343,7 @@ const SeatingPlan = () => {
                 disabled={loadingRooms}
                 className="px-4 py-3 border border-gray-300 text-gray-600 rounded-lg hover:bg-gray-50"
               >
-                {loadingRooms ? 'Loading...' : 'Load from Saved Rooms'}
+                {loadingRooms ? 'Loading...' : 'Load available rooms'}
               </button>
             </div>
           </div>
@@ -278,9 +354,13 @@ const SeatingPlan = () => {
             <div className="flex items-center justify-between mb-4 print:hidden">
               <div className="flex gap-4 text-sm text-gray-600">
                 <span className="font-semibold">Total Students: {summary?.totalStudents}</span>
+                {summary?.seated !== undefined && <span className="font-semibold">Seated: {summary.seated}</span>}
                 <span className="font-semibold">Rooms Used: {summary?.roomsUsed}</span>
               </div>
               <div className="flex gap-3">
+                <button onClick={downloadPdf} className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">
+                  Download PDF (with signatures)
+                </button>
                 <button onClick={() => setStep('configure')} className="px-4 py-2 border border-amber-300 text-amber-700 rounded-lg hover:bg-amber-50">
                   Regenerate
                 </button>
@@ -289,6 +369,15 @@ const SeatingPlan = () => {
                 </button>
               </div>
             </div>
+
+            {(warnings.length > 0 || unplaced.length > 0) && (
+              <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800 print:hidden">
+                {warnings.map((w) => <p key={w}>{w}</p>)}
+                {unplaced.length > 0 && (
+                  <p className="mt-1">Not seated: {unplaced.slice(0, 20).map((u) => u.regNo).join(', ')}{unplaced.length > 20 ? ' …' : ''}</p>
+                )}
+              </div>
+            )}
 
             {/* Legend */}
             <div className="flex gap-4 mb-6 text-xs flex-wrap print:hidden">
@@ -302,7 +391,7 @@ const SeatingPlan = () => {
 
             <div ref={printRef}>
               {arrangements.map((room, i) => (
-                <RoomPlan key={room.roomName || `room-${i}`} room={room} />
+                <RoomPlan key={room.roomName || `room-${i}`} room={room} onOpenMap={slot ? openSeatMap : null} />
               ))}
             </div>
           </>

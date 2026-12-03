@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import useAuthStore from '../../store/useAuthStore';
 
 const summaryMetrics = [
@@ -41,11 +41,18 @@ const FacultyDashboard = () => {
     }
   }, [facultyId]);
   
+  const location = useLocation();
+  const deniedRole = location.state?.accessDenied;
   const isCoordinator = liveRoles.includes('coordinator');
   const isHOD = liveRoles.includes('hod');
 
   return (
     <div className="space-y-8 animate-fadeIn text-left">
+      {deniedRole && (
+        <div className="bg-rose-50 border border-rose-200 text-rose-700 text-sm font-medium rounded-xl px-4 py-3">
+          You don't have the {deniedRole === 'hod' ? 'HoD' : 'Coordinator'} role, so that workspace is not available. Ask the admin to assign it.
+        </div>
+      )}
       
       {/* Banner Component Greeting Panel - Height Explicitly Fixed to md:h-52 */}
       <div className="bg-gradient-to-r from-indigo-950 via-indigo-900 to-blue-950 text-white rounded-2xl p-6 md:p-8 shadow-[0_0_30px_rgba(99,102,241,0.2)] border border-indigo-900/40 relative overflow-hidden flex flex-col md:flex-row md:items-center md:justify-between gap-6 min-h-[180px] md:h-52">

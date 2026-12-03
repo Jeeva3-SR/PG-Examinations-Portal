@@ -15,8 +15,10 @@ import {
 
 const modules = [
   { title: 'Student Input System', description: 'Manage student profile parameters, batches, and master course registrations.', icon: Users, path: '/faculty/coordinator/student-input', color: 'text-indigo-600 bg-indigo-50 border-indigo-100' },
-  { title: 'Examination Sessions', description: 'View, schedule, and structure active university examination calendar slots.', icon: Calendar, path: '/faculty/coordinator/sessions', color: 'text-emerald-600 bg-emerald-50 border-emerald-100' },
+  { title: 'Exam Management', description: 'Upload or auto-generate the exam timetable; regular, arrear and supplementary exams.', icon: Calendar, path: '/faculty/coordinator/exams', color: 'text-emerald-600 bg-emerald-50 border-emerald-100' },
   { title: 'Seating Arrangements', description: 'Algorithmic room layouts generation and structural hall roll number mappings.', icon: ClipboardList, path: '/faculty/coordinator/seating-arrangement', color: 'text-purple-600 bg-purple-50 border-purple-100' },
+  { title: 'Seat Map', description: 'See free and taken seats room by room and move students between seats.', icon: ClipboardList, path: '/faculty/coordinator/seat-map', color: 'text-fuchsia-600 bg-fuchsia-50 border-fuchsia-100' },
+  { title: 'Letters to ACoE', description: 'Generate separate evaluation and invigilation letters for the ACoE.', icon: FileText, path: '/faculty/coordinator/acoe-letters', color: 'text-orange-600 bg-orange-50 border-orange-100' },
   { title: 'Invigilation Duties', description: 'Assign and balance faculty room observation shifts without schedule conflicts.', icon: FileText, path: '/faculty/coordinator/duties', color: 'text-amber-600 bg-amber-50 border-amber-100' },
   { title: 'Expense Claims Matrix', description: 'Process and clear faculty valuation profiles and paper setting monetary clearances.', icon: DollarSign, path: '/faculty/coordinator/claims', color: 'text-rose-600 bg-rose-50 border-rose-100' },
   { title: 'Assign QP Setters', description: 'Delegate official question paper creation tasks directly to approved faculty tokens.', icon: UserPlus, path: '/faculty/coordinator/assign-qpsetter', color: 'text-cyan-600 bg-cyan-50 border-cyan-100' },
