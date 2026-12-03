@@ -40,6 +40,6 @@ router.get('/department/:department', ctrl.getFacultyByDepartment);
 router.get('/specialization/:specialization', ctrl.getFacultyBySpecialization);
 
 // Update faculty availability
-router.patch('/:id/availability', auth, ctrl.updateFacultyAvailability);
+router.patch('/:id/availability', requireRole('coordinator'), ctrl.updateFacultyAvailability);
 
 module.exports = router;

@@ -87,9 +87,8 @@ exports.makeChiefCoordinator = async (req, res) => {
     if (!faculty.roles?.includes('coordinator')) {
       return res.status(400).json({ error: `${faculty.name} is not a coordinator.` });
     }
-    // Clear the current chief so the preferred one wins
-    await Faculty.updateMany({ roles: 'coordinator', coordinatorRank: 'chief', facultyId: { $ne: faculty.facultyId } }, { $set: { coordinatorRank: 'assistant' } });
-    // Close the demoted chief's "Coordinator" timeline; rebalance will open "Assistant Coordinator"
+    // Rebalance with the preferred chief: it demotes the old chief and writes both
+    // history changes (old chief -> Assistant Coordinator, new chief -> Coordinator)
     const coordinators = await rebalanceCoordinatorRanks({ preferredChiefId: faculty.facultyId, actor: actorOf(req) });
     return res.json({ success: true, coordinators });
   } catch (error) {

@@ -178,7 +178,12 @@ exports.updateFaculty = async (req, res) => {
       : await Faculty.findOne({ facultyId: req.params.id });
     if (!faculty) return res.status(404).json({ message: 'Faculty member not found' });
 
-    Object.assign(faculty, stripProtected(req.body, req.user?.role === 'admin'));
+    // Non-admins may only edit their own profile
+    const isAdmin = req.user?.role === 'admin';
+    if (!isAdmin && faculty.facultyId !== resolveFacultyId(req.user)) {
+      return res.status(403).json({ message: 'You can only update your own profile.' });
+    }
+    Object.assign(faculty, stripProtected(req.body, isAdmin));
     const updatedFaculty = await faculty.save();
     res.json(updatedFaculty);
   } catch (error) {

@@ -17,9 +17,9 @@ async function loadFacultyRoles(req) {
   }
 
   const facultyId = resolveFacultyId(req.user);
-  const faculty = await Faculty.findOne({
-    $or: [{ facultyId }, { email: req.user.email }],
-  });
+  // Match on facultyId only (registration creates the profile with facultyId = userId).
+  // Matching on email let anyone who could edit a profile's email inherit its roles.
+  const faculty = await Faculty.findOne({ facultyId });
   req.faculty = faculty || null;
   req.facultyRoles = faculty?.roles?.length ? faculty.roles : ['faculty'];
   return req.facultyRoles;
