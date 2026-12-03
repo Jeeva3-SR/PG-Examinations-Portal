@@ -12,6 +12,9 @@ const { describeActor } = require('../middleware/roles');
 const sendEmail = require('../utils/email');
 const { buildEvaluationRows, buildInvigilationRows, buildLetterText, makeRefNo } = require('../utils/acoeLetters');
 const { normalizeExamType } = require('../utils/examHelpers');
+const { sessionRank } = require('../utils/acoeLetters');
+
+const isValidDay = (value) => !value || /^\d{4}-\d{2}-\d{2}/.test(String(value)) && !Number.isNaN(new Date(String(value).slice(0, 10)).getTime());
 
 const TYPES = ['evaluation', 'invigilation'];
 
@@ -32,7 +35,8 @@ async function buildLetter({ type, from, to, examType }, req) {
       const t = normalizeExamType(examType);
       examQuery.$or = t === 'Regular' ? [{ examType: 'Regular' }, { examType: { $exists: false } }] : [{ examType: t }];
     }
-    const exams = await Exam.find(examQuery).sort({ date: 1, session: 1 }).lean();
+    const exams = (await Exam.find(examQuery).sort({ date: 1 }).lean())
+      .sort((a, b) => new Date(a.date) - new Date(b.date) || sessionRank(a.session) - sessionRank(b.session) || String(a.courseCode).localeCompare(String(b.courseCode)));
     const codes = [...new Set(exams.map((e) => e.courseCode))];
     const [qpOrders, subjectAssignments, studentInputs] = await Promise.all([
       QPOrder.find({ courseCode: { $in: codes } }).lean(),
@@ -55,8 +59,9 @@ async function buildLetter({ type, from, to, examType }, req) {
     rows = buildInvigilationRows({ duties, seatings });
   }
 
-  const count = await AcoeLetter.countDocuments({ type });
-  const refNo = makeRefNo(type, count);
+  const now = new Date();
+  const count = await AcoeLetter.countDocuments({ type, refNo: { $regex: `/${now.getUTCFullYear()}/` } });
+  const refNo = makeRefNo(type, count, now);
   const signer = describeActor(req);
   const letterText = buildLetterText({ type, rows, fromDate: from, toDate: to, refNo, signer });
   const subject = type === 'evaluation'
@@ -67,8 +72,9 @@ async function buildLetter({ type, from, to, examType }, req) {
 
 // GET /api/acoe-letters/preview?type=evaluation|invigilation&from&to&examType
 exports.preview = async (req, res) => {
-  const { type } = req.query;
+  const { type, from, to } = req.query;
   if (!TYPES.includes(type)) return res.status(400).json({ error: "type must be 'evaluation' or 'invigilation'" });
+  if (!isValidDay(from) || !isValidDay(to)) return res.status(400).json({ error: 'from / to must be dates (YYYY-MM-DD)' });
   try {
     res.json(await buildLetter(req.query, req));
   } catch (error) {
@@ -78,11 +84,15 @@ exports.preview = async (req, res) => {
 
 // POST /api/acoe-letters  { type, from, to, examType, letterText?, email? } — save (and optionally email) the letter
 exports.create = async (req, res) => {
-  const { type, from, to, examType, letterText: editedText, email } = req.body;
+  const { type, from, to, letterText: editedText, email } = req.body;
+  const examType = type === 'evaluation' ? req.body.examType : undefined;
   if (!TYPES.includes(type)) return res.status(400).json({ error: "type must be 'evaluation' or 'invigilation'" });
+  if (!isValidDay(from) || !isValidDay(to)) return res.status(400).json({ error: 'from / to must be dates (YYYY-MM-DD)' });
   try {
     const built = await buildLetter({ type, from, to, examType }, req);
-    const letterText = String(editedText || '').trim() || built.letterText;
+    // Keep the saved text's reference number in step with the record
+    const letterText = (String(editedText || '').trim() || built.letterText)
+      .replace(/^Ref: .*$/m, `Ref: ${built.refNo}`);
     const recipient = email || process.env.ACOE_EMAIL || '';
     const letter = await AcoeLetter.create({
       type,
@@ -94,13 +104,22 @@ exports.create = async (req, res) => {
       rows: built.rows,
       letterText,
       generatedBy: built.signer,
-      emailedTo: recipient,
-      status: recipient ? 'sent' : 'generated',
+      emailedTo: '',
+      status: 'generated',
     });
+    let emailError = null;
     if (recipient) {
-      await sendEmail({ email: recipient, subject: `${built.subject} (${built.refNo})`, message: letterText });
+      // Mark as sent only after the email actually went out
+      try {
+        await sendEmail({ email: recipient, subject: `${built.subject} (${built.refNo})`, message: letterText });
+        letter.emailedTo = recipient;
+        letter.status = 'sent';
+        await AcoeLetter.updateOne({ _id: letter._id }, { $set: { emailedTo: recipient, status: 'sent' } });
+      } catch (err) {
+        emailError = `Letter saved, but the email could not be sent: ${err.message}`;
+      }
     }
-    res.status(201).json(letter);
+    res.status(201).json({ ...(letter.toObject ? letter.toObject() : letter), emailError });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }

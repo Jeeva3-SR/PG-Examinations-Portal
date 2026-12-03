@@ -24,6 +24,7 @@ const ProtectedRoute = ({ allowedRoles }) => {
 
   if (!normalizedAllowedRoles.includes(normalizedUserRole)) {
     if (normalizedUserRole === 'faculty') return <Navigate to="/faculty" replace />;
+    if (normalizedUserRole === 'admin') return <Navigate to="/admin" replace />;
     // Single login: HoD / coordinator are faculty roles, their workspaces live under /faculty
     if (normalizedUserRole === 'hod') return <Navigate to="/faculty/hod/dashboard" replace />;
     if (normalizedUserRole === 'coordinator') return <Navigate to="/faculty/coordinator/dashboard" replace />;

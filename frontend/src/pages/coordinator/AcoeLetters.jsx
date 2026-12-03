@@ -56,12 +56,20 @@ const AcoeLetters = () => {
     loadHistory();
   }, [type, loadHistory]);
 
+  // Changing the period or exam type invalidates the previewed text
+  useEffect(() => {
+    setPreview(null);
+    setText('');
+  }, [from, to, examType]);
+
   const buildPreview = async () => {
     setBusy(true);
     setError('');
     setMessage('');
     try {
-      const res = await api.get('/api/acoe-letters/preview', { params: { type, from, to, examType } });
+      const params = { type, from, to };
+      if (type === 'evaluation') params.examType = examType;
+      const res = await api.get('/api/acoe-letters/preview', { params });
       setPreview(res.data);
       setText(res.data.letterText);
     } catch (err) {
@@ -75,7 +83,10 @@ const AcoeLetters = () => {
     setBusy(true);
     setError('');
     try {
-      const res = await api.post('/api/acoe-letters', { type, from, to, examType, letterText: text, email: email.trim() || undefined });
+      const body = { type, from, to, letterText: text, email: email.trim() || undefined };
+      if (type === 'evaluation') body.examType = examType;
+      const res = await api.post('/api/acoe-letters', body);
+      if (res.data.emailError) setError(res.data.emailError);
       setMessage(res.data.emailedTo ? `Letter ${res.data.refNo} saved and emailed to ${res.data.emailedTo}.` : `Letter ${res.data.refNo} saved. Download the PDF to send it to the ACoE.`);
       setPreview(null);
       setText('');

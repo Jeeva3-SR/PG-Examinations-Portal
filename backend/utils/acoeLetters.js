@@ -9,7 +9,8 @@ const fmtDate = (d) => {
   return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
 };
 
-const pad = (value, width) => String(value ?? '').slice(0, width).padEnd(width);
+// Letter date: the server's local day (the portal runs in India), not UTC
+const fmtToday = () => new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: process.env.TZ || 'Asia/Kolkata' });
 
 const HEADER = (dept) => `From\nThe Coordinator, PG Examinations\nDepartment of ${dept}\nAnna University, Chennai 600025\n\nTo\nThe Additional Controller of Examinations (ACoE)\nAnna University, Chennai 600025\n`;
 
@@ -38,6 +39,10 @@ function buildEvaluationRows({ exams = [], qpOrders = [], subjectAssignments = [
     const type = exam.examType || 'Regular';
     const code = String(exam.courseCode).toUpperCase();
     let evaluators = evaluatorsByCourse.get(`${code}|${type}`);
+    if ((!evaluators || !evaluators.size) && type !== 'Regular') {
+      // Arrear / supplementary papers use the same question paper: fall back to the regular setter
+      evaluators = evaluatorsByCourse.get(`${code}|Regular`);
+    }
     if (!evaluators || !evaluators.size) {
       // Fall back to the course teacher(s) from subject assignments
       evaluators = new Map(subjectAssignments.filter((a) => String(a.courseCode).toUpperCase() === code).map((a) => [a.facultyId, a.facultyName]));
@@ -49,7 +54,7 @@ function buildEvaluationRows({ exams = [], qpOrders = [], subjectAssignments = [
       courseCode: code,
       courseName: exam.courseName,
       examType: type,
-      scripts: scripts ? (type === 'Arrear' ? scripts.Arrear : scripts.Regular) : null,
+      scripts: scripts ? (type === 'Regular' ? scripts.Regular : scripts.Arrear) : null,
       evaluators: [...evaluators].map(([facultyId, facultyName]) => ({ facultyId, facultyName })),
     };
   });
@@ -78,28 +83,55 @@ function buildInvigilationRows({ duties = [], seatings = [] }) {
         courses: info ? [...info.courses].join(', ') : '',
       };
     })
-    .sort((a, b) => String(a.date).localeCompare(String(b.date)) || a.session.localeCompare(b.session) || String(a.room).localeCompare(String(b.room), undefined, { numeric: true }));
+    .sort((a, b) => String(a.date).slice(0, 10).localeCompare(String(b.date).slice(0, 10))
+      || sessionRank(a.session) - sessionRank(b.session)
+      || String(a.room ?? '').localeCompare(String(b.room ?? ''), undefined, { numeric: true }));
+}
+
+const SESSION_ORDER = { FN: 0, AN: 1 };
+const sessionRank = (session) => (session in SESSION_ORDER ? SESSION_ORDER[session] : 2);
+
+/** Formats a text table whose columns are as wide as their longest value (nothing is cut off). */
+function textTable(headers, rows) {
+  const widths = headers.map((h, i) => Math.max(String(h).length, ...rows.map((r) => String(r[i] ?? '').length)));
+  const fmt = (cells) => cells.map((c, i) => (i === cells.length - 1 ? String(c ?? '') : String(c ?? '').padEnd(widths[i]))).join('  ');
+  const rule = '-'.repeat(widths.reduce((a, b) => a + b, 0) + 2 * (widths.length - 1));
+  return [fmt(headers), rule, ...rows.map(fmt)].join('\n');
+}
+
+function describePeriod(fromDate, toDate) {
+  if (fromDate && toDate) return ` (${fmtDate(fromDate)} to ${fmtDate(toDate)})`;
+  if (fromDate) return ` (from ${fmtDate(fromDate)})`;
+  if (toDate) return ` (up to ${fmtDate(toDate)})`;
+  return '';
 }
 
 function buildLetterText({ type, rows, fromDate, toDate, refNo, department = 'Computer Science and Engineering', signer }) {
-  const period = fromDate || toDate ? ` (${fmtDate(fromDate)}${toDate ? ` to ${fmtDate(toDate)}` : ''})` : '';
+  const period = describePeriod(fromDate, toDate);
   const sign = `\n\nYours faithfully,\n\n\n${signer?.name || ''}\n${signer?.designation || 'Coordinator'}, PG Examinations\nDepartment of ${department}`;
 
   if (type === 'evaluation') {
-    const lines = rows.flatMap((r) => {
+    const tableRows = rows.flatMap((r) => {
       const evaluators = r.evaluators.length ? r.evaluators : [{ facultyName: 'TO BE ASSIGNED', facultyId: '-' }];
       return evaluators.map((e, i) => (i === 0
-        ? `${pad(fmtDate(r.date), 12)} ${pad(r.session, 3)} ${pad(r.courseCode, 9)} ${pad(r.courseName, 32)} ${pad(r.examType, 8)} ${pad(r.scripts ?? '-', 6)} ${e.facultyName} (${e.facultyId})`
-        : `${pad('', 12)} ${pad('', 3)} ${pad('', 9)} ${pad('', 32)} ${pad('', 8)} ${pad('', 6)} ${e.facultyName} (${e.facultyId})`));
+        ? [fmtDate(r.date), r.session, r.courseCode, r.courseName, r.examType, r.scripts ?? '-', `${e.facultyName} (${e.facultyId})`]
+        : ['', '', '', '', '', '', `${e.facultyName} (${e.facultyId})`]));
     });
-    return `${HEADER(department)}\nRef: ${refNo}\nDate: ${fmtDate(new Date())}\n\nRespected Sir/Madam,\n\nSub: PG examinations${period} – Nomination of evaluators – reg.\n\nThe following faculty members are nominated to evaluate the answer scripts of the PG examinations listed below. Kindly arrange to issue the evaluation orders.\n\n${pad('Date', 12)} ${pad('S', 3)} ${pad('Code', 9)} ${pad('Course', 32)} ${pad('Type', 8)} ${pad('Scripts', 6)} Evaluator(s)\n${'-'.repeat(110)}\n${lines.join('\n') || '(no exams in the selected period)'}${sign}`;
+    const table = tableRows.length
+      ? textTable(['Date', 'Session', 'Code', 'Course', 'Type', 'Scripts', 'Evaluator(s)'], tableRows)
+      : '(no exams in the selected period)';
+    return `${HEADER(department)}\nRef: ${refNo}\nDate: ${fmtToday()}\n\nRespected Sir/Madam,\n\nSub: PG examinations${period} – Nomination of evaluators – reg.\n\nThe following faculty members are nominated to evaluate the answer scripts of the PG examinations listed below. Kindly arrange to issue the evaluation orders.\n\n${table}${sign}`;
   }
 
-  const lines = rows.map((r) => `${pad(fmtDate(r.date), 12)} ${pad(r.session, 3)} ${pad(r.room, 8)} ${pad(r.candidates ?? '-', 6)} ${pad(r.facultyName, 30)} ${r.facultyId}`);
-  return `${HEADER(department)}\nRef: ${refNo}\nDate: ${fmtDate(new Date())}\n\nRespected Sir/Madam,\n\nSub: PG examinations${period} – Invigilation duty allotment – reg.\n\nThe invigilators allotted for the PG examinations are listed below for your kind information and necessary action.\n\n${pad('Date', 12)} ${pad('S', 3)} ${pad('Room', 8)} ${pad('Cands', 6)} ${pad('Invigilator', 30)} Faculty ID\n${'-'.repeat(90)}\n${lines.join('\n') || '(no invigilation duties in the selected period)'}${sign}`;
+  const tableRows = rows.map((r) => [fmtDate(r.date), r.session || '-', r.room, r.candidates ?? '-', r.facultyName, r.facultyId]);
+  const table = tableRows.length
+    ? textTable(['Date', 'Session', 'Room', 'Candidates', 'Invigilator', 'Faculty ID'], tableRows)
+    : '(no invigilation duties in the selected period)';
+  return `${HEADER(department)}\nRef: ${refNo}\nDate: ${fmtToday()}\n\nRespected Sir/Madam,\n\nSub: PG examinations${period} – Invigilation duty allotment – reg.\n\nThe invigilators allotted for the PG examinations are listed below for your kind information and necessary action.\n\n${table}${sign}`;
 }
 
+// count = letters of this type already issued in the same calendar year
 const makeRefNo = (type, count, now = new Date()) =>
   `DCSE/PGEXAM/${type === 'evaluation' ? 'EVAL' : 'INV'}/${now.getUTCFullYear()}/${String(count + 1).padStart(3, '0')}`;
 
-module.exports = { buildEvaluationRows, buildInvigilationRows, buildLetterText, makeRefNo, fmtDate };
+module.exports = { buildEvaluationRows, buildInvigilationRows, buildLetterText, makeRefNo, fmtDate, sessionRank, textTable };

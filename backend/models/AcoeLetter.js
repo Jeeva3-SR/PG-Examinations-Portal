@@ -7,7 +7,7 @@ const mongoose = require('mongoose');
  */
 const acoeLetterSchema = new mongoose.Schema({
   type: { type: String, enum: ['evaluation', 'invigilation'], required: true },
-  refNo: { type: String, required: true },
+  refNo: { type: String, required: true, unique: true },
   subject: { type: String, required: true },
   fromDate: { type: Date },
   toDate: { type: Date },
