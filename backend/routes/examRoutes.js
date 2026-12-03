@@ -2,6 +2,10 @@ const express = require('express');
 const path = require('path');
 const multer = require('multer');
 const ctrl = require('../controllers/examController');
+const { requireRole } = require('../middleware/roles');
+
+// Timetable changes are coordinator-only (admin passes too)
+const coordinator = requireRole('coordinator');
 
 const router = express.Router();
 
@@ -20,9 +24,9 @@ const upload = multer({
   },
 });
 
-router.post('/upload/preview', upload.single('file'), ctrl.previewTimetableUpload);
-router.post('/upload/commit', ctrl.commitTimetableUpload);
-router.post('/upload', upload.single('file'), ctrl.uploadTimetable);
+router.post('/upload/preview', coordinator, upload.single('file'), ctrl.previewTimetableUpload);
+router.post('/upload/commit', coordinator, ctrl.commitTimetableUpload);
+router.post('/upload', coordinator, upload.single('file'), ctrl.uploadTimetable);
 
 router.get('/', ctrl.getAllExams);
 router.get('/report/assignments', ctrl.getReportAssignments);
@@ -30,12 +34,15 @@ router.get('/consolidated', ctrl.getConsolidatedExams);
 router.get('/range', ctrl.getExamsByRange);
 router.get('/count', ctrl.getExamCount);
 
-router.post('/', ctrl.addExam);
-router.put('/', ctrl.upsertExam);
+router.post('/', coordinator, ctrl.addExam);
+
+// Items 6 & 8: auto-generate an editable timetable preview from the course list
+router.post('/auto-generate', coordinator, ctrl.autoGenerateTimetable);
+router.put('/', coordinator, ctrl.upsertExam);
 
 router.get('/:id/delete-impact', ctrl.getDeleteImpact);
-router.patch('/:id', ctrl.updateExam);
-router.post('/:id/cancel', ctrl.cancelExam);
-router.delete('/:id', ctrl.deleteExam);
+router.patch('/:id', coordinator, ctrl.updateExam);
+router.post('/:id/cancel', coordinator, ctrl.cancelExam);
+router.delete('/:id', coordinator, ctrl.deleteExam);
 
 module.exports = router;

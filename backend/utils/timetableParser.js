@@ -2,6 +2,7 @@ const XLSX = require('xlsx');
 const csv = require('csv-parser');
 const fs = require('fs');
 const path = require('path');
+const { normalizeExamType } = require('./examHelpers');
 
 const specializationMap = {
   'CSE OR': 'M.E. Computer Science and Engineering (OR)',
@@ -247,6 +248,8 @@ function normalizeSessionsForCommit(sessions) {
       courseName: session.courseName.trim(),
       specialization: session.specialization.trim(),
       department: session.department.trim(),
+      examType: normalizeExamType(session.examType),
+      source: ['upload', 'manual', 'auto-generated'].includes(session.source) ? session.source : 'upload',
     };
   });
 }

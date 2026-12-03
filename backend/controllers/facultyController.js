@@ -1,6 +1,14 @@
 const Faculty = require('../models/Faculty');
 const Course = require('../models/Course');
 const Duty = require('../models/Duty');
+const { resolveFacultyId } = require('../utils/helpers');
+
+// Fields a non-admin may never change through the generic update endpoints
+const stripProtected = (body, isAdmin) => {
+  const { _id, __v, roles, coordinatorRank, facultyId, ...rest } = body || {};
+  if (isAdmin && roles) rest.roles = roles;
+  return rest;
+};
 
 const toIdString = (value) => {
   if (!value) return '';
@@ -90,10 +98,14 @@ exports.getAllFaculty = async (req, res) => {
 
 exports.upsertProfile = async (req, res) => {
   try {
-    const { facultyId, _id, __v, createdAt, updatedAt, ...rest } = req.body;
+    // roles / coordinatorRank are managed only through the admin role endpoints
+    const { facultyId, _id, __v, createdAt, updatedAt, roles, coordinatorRank, ...rest } = req.body;
 
     if (!facultyId) {
       return res.status(400).json({ message: 'facultyId is required' });
+    }
+    if (req.user && req.user.role !== 'admin' && resolveFacultyId(req.user) !== facultyId) {
+      return res.status(403).json({ message: 'You can only update your own profile.' });
     }
 
     rest.courses = rest.courses || [];
@@ -161,10 +173,12 @@ exports.addFaculty = async (req, res) => {
 
 exports.updateFaculty = async (req, res) => {
   try {
-    const faculty = await Faculty.findById(req.params.id);
+    const faculty = /^[a-f\d]{24}$/i.test(req.params.id)
+      ? await Faculty.findById(req.params.id)
+      : await Faculty.findOne({ facultyId: req.params.id });
     if (!faculty) return res.status(404).json({ message: 'Faculty member not found' });
 
-    Object.assign(faculty, req.body);
+    Object.assign(faculty, stripProtected(req.body, req.user?.role === 'admin'));
     const updatedFaculty = await faculty.save();
     res.json(updatedFaculty);
   } catch (error) {
@@ -177,7 +191,7 @@ exports.updateFacultyByFacultyId = async (req, res) => {
     const faculty = await Faculty.findOne({ facultyId: req.params.facultyId });
     if (!faculty) return res.status(404).json({ message: 'Faculty member not found' });
 
-    Object.assign(faculty, req.body);
+    Object.assign(faculty, stripProtected(req.body, req.user?.role === 'admin'));
     const updatedFaculty = await faculty.save();
     res.json(updatedFaculty);
   } catch (error) {

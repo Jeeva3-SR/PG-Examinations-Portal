@@ -44,7 +44,7 @@ exports.deleteOrder = async (req, res) => {
   try {
     const order = await QPOrder.findById(req.params.id);
     if (!order) return res.status(404).json({ message: 'Order not found' });
-    await order.remove();
+    await order.deleteOne();
     res.json({ message: 'Order deleted' });
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -123,7 +123,8 @@ exports.generateOrder = async (req, res) => {
 exports.getOrdersByFaculty = async (req, res) => {
   try {
     const { facultyId } = req.params;
-    const orders = await QPOrder.find({ facultyId }).sort({ generatedAt: -1 });
+    const projection = req.hideLetterText ? '-letterText' : '';
+    const orders = await QPOrder.find({ facultyId }, projection).sort({ generatedAt: -1 });
     res.json(orders);
   } catch (error) {
     console.error('Error fetching QP Orders:', error);

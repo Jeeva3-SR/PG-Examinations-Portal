@@ -26,6 +26,17 @@ const examSchema = new mongoose.Schema({
     type: String,
     required: true
   },
+  // Item 2 / 9: multiple exam types, regular & arrear kept separate
+  examType: {
+    type: String,
+    enum: ['Regular', 'Arrear', 'Supplementary', 'Re-Exam'],
+    default: 'Regular'
+  },
+  source: {
+    type: String,
+    enum: ['upload', 'manual', 'auto-generated'],
+    default: 'manual'
+  },
   department: {
     type: String,
     required: true,
@@ -68,11 +79,11 @@ const examSchema = new mongoose.Schema({
 
 examSchema.index({ date: 1, session: 1 });
 examSchema.index(
-  { date: 1, session: 1, courseCode: 1, department: 1 },
+  { date: 1, session: 1, courseCode: 1, department: 1, examType: 1 },
   {
     unique: true,
     partialFilterExpression: { status: 'active' },
-    name: 'exam_unique_active_slot',
+    name: 'exam_unique_active_slot_type',
   }
 );
 

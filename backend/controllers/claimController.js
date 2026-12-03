@@ -65,7 +65,7 @@ exports.deleteClaim = async (req, res) => {
       return res.status(404).json({ message: 'Claim not found' });
     }
 
-    await claim.remove();
+    await claim.deleteOne();
     res.json({ message: 'Claim deleted' });
   } catch (error) {
     res.status(500).json({ message: error.message });

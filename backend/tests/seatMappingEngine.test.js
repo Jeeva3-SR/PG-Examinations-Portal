@@ -50,7 +50,7 @@ test('mapStudentsToSeats uses bench category mapping to avoid same bench group a
   assert.equal(assigned[2].seatNo, 'C1');
 });
 
-test('mapStudentsToSeats supports bench-first seating strategy', () => {
+test('mapStudentsToSeats supports bench-first seating strategy (first seat of each bench, then second seats)', () => {
   const students = [
     { regNo: 'r1', name: 'Alice', category: 'CEG Regular' },
     { regNo: 'r2', name: 'Bob', category: 'CEG Regular' },
@@ -62,7 +62,7 @@ test('mapStudentsToSeats supports bench-first seating strategy', () => {
     { id: 's3', type: 'Seat', status: 'Available', label: 'C1', x: 1, y: 2, benchId: '' },
   ];
 
-  const assigned = mapStudentsToSeats(students, layout, 3, { strategy: 'one-student-per-bench' });
+  const assigned = mapStudentsToSeats(students, layout, 3, { strategy: 'bench-first' });
   assert.equal(assigned.length, 3);
   assert.equal(assigned[0].seatNo, 'B1');
   assert.equal(assigned[1].seatNo, 'C1');

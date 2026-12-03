@@ -87,3 +87,5 @@ coverage/
 # package-lock.json
 # yarn.lock
 # pnpm-lock.yaml
+# Local dev storage for uploaded files (used when S3 is not configured)
+backend/uploads/

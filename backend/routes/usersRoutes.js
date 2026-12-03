@@ -1,24 +1,21 @@
 const express = require('express');
 const router = express.Router();
-const { auth } = require('../middleware/auth');
+const { auth, adminAuth } = require('../middleware/auth');
 const ctrl = require('../controllers/usersController');
 
-// Get all users
-router.get('/', auth, ctrl.getAllUsers);
+// Get all users (admin)
+router.get('/', adminAuth, ctrl.getAllUsers);
 
-// Get user by userId
-router.get('/:userId', ctrl.getUserByUserId);
+// Get user by userId (self or admin; password hash is never returned)
+router.get('/:userId', auth, ctrl.getUserByUserId);
 
-// HOD reset password
-router.post('/hod/reset-password', ctrl.hodResetPassword);
+// HoD / Coordinator "reset password" pages change the logged-in user's own password
+router.post('/hod/reset-password', auth, ctrl.changeOwnPassword);
+router.post('/coordinator/reset-password', auth, ctrl.changeOwnPassword);
+router.post('/me/change-password', auth, ctrl.changeOwnPassword);
 
-// HOD login
-router.post('/hod/login', ctrl.hodLogin);
-
-// Coordinator reset password
-router.post('/coordinator/reset-password', ctrl.coordinatorResetPassword);
-
-// Coordinator login
-router.post('/coordinator/login', ctrl.coordinatorLogin);
+// Old separate role logins (single login replaced them)
+router.post('/hod/login', ctrl.legacyRoleLogin);
+router.post('/coordinator/login', ctrl.legacyRoleLogin);
 
 module.exports = router;
