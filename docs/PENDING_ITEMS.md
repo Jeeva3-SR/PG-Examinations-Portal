@@ -1,0 +1,47 @@
+# Pending items — what was built (branch `feature/pending-items`)
+
+This note lists each item from the task list, what it does now, and where the code is.
+Run `cd backend && npm test` for the 180 automated tests (unit + API tests with an in-memory model stub; no MongoDB needed).
+
+## Completed items, checked and hardened
+
+| # | Item | What changed |
+|---|------|--------------|
+| 1 | Single login; only assigned roles reach HoD / admin powers | Server checks `faculties.roles` on every coordinator/HoD/admin route (`backend/middleware/roles.js` → `requireRole`). Frontend `RoleGate` blocks `/faculty/coordinator/*` and `/faculty/hod/*` unless the live roles (`GET /api/faculty/me/roles`) include the role. Closed holes: anyone could set their own roles via profile update; any faculty could edit another faculty's profile; `GET /api/users/:userId` returned password hashes without login. |
+| 3 | Several coordinators per exam cycle | Admin assigns/revokes through one endpoint `POST /api/faculty/:facultyId/roles` that also writes role history. A user can't be both HoD and Coordinator. |
+| 4 | Coordinator history | `rolehistory` rows are written by the server; only the same role's open timeline is closed; rows carry `status` Current/Ended; assistants shown in Admin → Role History. |
+| 14 | No HoD approval; coordinator sees letters; faculty sees the table only | HoD "Approve QP Orders" removed; `GET /api/qporders/:facultyId` hides `letterText` from faculty; a faculty can only see/respond to their own orders. |
+
+## Pending items, now implemented
+
+| # | Item | How it works | Code |
+|---|------|--------------|------|
+| 2 | Multiple exam types | `exams.examType`: Regular, Arrear, Supplementary, Re-Exam. Part of the unique key (a regular and an arrear paper can share a slot). Startup migration drops the old index. | `models/Exam.js`, `utils/examHelpers.js`, `ExamView.jsx` |
+| 3.1 | If >1 coordinator: 1 Coordinator, others Assistant | `faculties.coordinatorRank` = chief / assistant. First coordinator is chief; admin can "Make Chief". History records Coordinator / Assistant Coordinator. Signatures on documents show the title. | `utils/coordinatorRanks.js`, `controllers/roleAssignmentController.js`, `UserAssignments.jsx` |
+| 5 | Course list from the combined DB (timetable module) | Set `COMBINED_DB_URI` (+ optional `COMBINED_COURSE_FIELDS` field map). Exam Management → Auto-generate → "Sync courses from timetable module", or generate straight from it. | `utils/combinedDb.js`, `GET /api/courses/combined`, `POST /api/courses/sync-combined` |
+| 6 | Auto-generate and edit timetable | Pick dates, FN/AN, holidays, Saturdays, minimum gap, max candidates per slot. Same specialization never twice on one day; arrear paper goes in the same slot as its regular paper. Result opens in the editable preview table; nothing is saved until Commit. | `utils/timetableGenerator.js`, `POST /api/exams/auto-generate`, `TimetableUpload.jsx` |
+| 7 | Session → Exam | Remaining links/labels fixed (old `/sessions` dashboard card). Data was already renamed by the startup migration. | `pages/coordinator/Dashboard.jsx` |
+| 8 | Auto-generate for existing courses | "Only courses not yet scheduled" keeps the current timetable and fills in the rest; commit with "Add to the existing timetable" (`mode: 'append'`) never wipes exams. | `examController.commitTimetableUpload` |
+| 9 | Divide arrear and regular | Exam list filter + badges by type; seating can put Regular and Arrear candidates in separate rooms (`candidateMode: 'separate'`). | `ExamView.jsx`, `seatingArrangementController.generateFromExcel` |
+| 10 | Room availability from the room booking module | Set `ROOM_BOOKING_API_URL` (expects `GET ?date=YYYY-MM-DD&session=FN` → `[{roomNumber, status}]`). Booked rooms are skipped with a warning; seats already used by other courses in the slot are respected. Works without the module (portal-only check). | `utils/roomBooking.js`, `GET /api/rooms/availability`, `GET /api/seating-arrangement/room-availability` |
+| 11 | Room – seat – register-number mapping | Students seated in register-number order per category, mixed categories kept off the same bench; a room can be shared by several courses without seat clashes. Fixed a bug where multi-room plans duplicated/skipped students. | `utils/seatMappingEngine.js` |
+| 12 | Alternate seating (two per bench, one per bench, serial lab) | Strategies: two-students-per-bench, one-student-per-bench (strict, never two on a bench), alternate-bench, serial-lab (S1, S2 … S10 order), round-robin. | same |
+| 13 | BookMyShow / redBus style seating when students < capacity | "Spread" strategy spaces students out (one per bench while possible). New **Seat Map** page shows free / taken / blocked seats per room and lets the coordinator click a student and then a seat to move or swap. | `SeatMap.jsx`, `GET /api/seating-arrangement/room-map`, `PUT /api/seating-arrangement/move-seat` |
+| 15 | Separate evaluation and invigilation letters to the ACoE | **Letters to ACoE** page: preview, edit, save with a reference number (separate series per type, restarting each year), download PDF, optional email (`ACOE_EMAIL`). Evaluators come from QP setters, falling back to subject teachers. | `models/AcoeLetter.js`, `utils/acoeLetters.js`, `controllers/acoeLetterController.js`, `AcoeLetters.jsx` |
+| 16 | Seating PDF | One sheet per room (courses sharing a room merged): course code, register no., name, seat no., category; HoD signature space; name, title and signature space of the coordinator who generated it; page numbers and "continued" headers. | `frontend/src/lib/seatingPdf.js` |
+
+## Other fixes found while testing
+- `POST /api/seating-arrangement/generate` was registered twice, so loading a saved plan by date/session always failed.
+- `Document#remove()` (removed in Mongoose 7+) broke deleting courses, QP orders and claims.
+- `/api/qporders/exam-month` was swallowed by `/:facultyId`.
+- Broken links: "Assign Invigilator", Claims → Settlement, QP Orders login redirect.
+- `npm test` pointed at a missing test file.
+- Student lists are stored on local disk (`backend/uploads/`) when S3 isn't configured, so the full flow runs in development.
+
+## New environment variables (`backend/.env.example`)
+`COMBINED_DB_URI`, `COMBINED_COURSES_COLLECTION`, `COMBINED_COURSE_FIELDS`, `ROOM_BOOKING_API_URL`, `ROOM_BOOKING_API_KEY`, `ACOE_EMAIL`, `STORAGE_DRIVER`.
+
+## Not done / needs the other modules
+- The timetable module's database and the room booking module's API aren't in this repo; their field names are configurable but untested against the real systems.
+- No live-MongoDB end-to-end run was possible in the build environment; testing used model stubs and a browser against mocked APIs.
+- HoD can list/view ACoE letters through the API, but there's no HoD page for it yet.
