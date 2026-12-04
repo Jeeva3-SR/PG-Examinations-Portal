@@ -151,7 +151,14 @@ exports.getFacultyById = async (req, res) => {
 };
 
 exports.addFaculty = async (req, res) => {
+  // Profiles created by the admin ahead of registration (the person registers later
+  // with the same facultyId + email). facultyId was never copied, so this always failed.
+  const facultyId = String(req.body.facultyId || req.body.employeeId || '').trim();
+  if (!facultyId || !req.body.name) return res.status(400).json({ message: 'facultyId and name are required' });
+  if (await Faculty.exists({ facultyId })) return res.status(409).json({ message: `Faculty ${facultyId} already exists` });
   const faculty = new Faculty({
+    facultyId,
+    roles: ['faculty'],
     name: req.body.name,
     employeeId: req.body.employeeId,
     department: req.body.department,
