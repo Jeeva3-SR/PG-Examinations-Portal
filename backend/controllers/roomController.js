@@ -143,7 +143,24 @@ exports.saveRoomLayout = async (req, res) => {
     room.calculatedCapacity = calculatedCapacity;
     await room.save();
 
-    return res.status(201).json(savedLayout);
+    // Upcoming seating plans in this room whose seats no longer exist must be regenerated
+    const SeatingArrangement = require('../models/SeatingArrangement');
+    const available = elements.filter((el) => (el.type === 'Seat' || el.type === 'Bench') && el.status === 'Available');
+    const seatIds = new Set(available.map((el) => String(el.id)));
+    const labels = new Set(available.map((el, i) => String(el.label || '').trim() || String(i + 1)));
+    const today = new Date(new Date().toISOString().slice(0, 10));
+    const plans = await SeatingArrangement.find({ roomNumber: room.roomNumber, date: { $gte: today } }, 'students.seatId students.seatNo').lean();
+    const affected = plans.filter((p) => p.students.some((s) => (s.seatId ? !seatIds.has(String(s.seatId)) : !labels.has(String(s.seatNo)))));
+    if (affected.length) {
+      await SeatingArrangement.updateMany({ _id: { $in: affected.map((p) => p._id) } }, { $set: { needsRegeneration: true } });
+    }
+
+    const body = savedLayout.toObject ? savedLayout.toObject() : savedLayout;
+    if (affected.length) {
+      body.warning = `${affected.length} upcoming seating plan(s) in room ${room.roomNumber} use seats that are no longer in this layout. Regenerate them.`;
+      body.affectedSeatingPlans = affected.length;
+    }
+    return res.status(201).json(body);
     });
   } catch (error) {
     res.status(400).json({ message: error.message });

@@ -390,7 +390,14 @@ exports.getRoomMap = async (req, res) => {
       });
     }
 
+    // Students whose seat isn't in the current layout (layout changed after seating)
+    const shownRegNos = new Set(seats.filter((s) => s.occupant).map((s) => s.occupant.regNo));
+    const orphanedStudents = arrangements.flatMap((a) => a.students
+      .filter((s) => !shownRegNos.has(s.regNo))
+      .map((s) => ({ regNo: s.regNo, studentName: s.studentName, courseCode: s.courseCode, oldSeat: s.seatNo })));
+
     res.json({
+      orphanedStudents,
       room: { roomNumber: roomDoc.roomNumber, floor: roomDoc.floor, capacity: roomDoc.calculatedCapacity || roomDoc.capacity, hasLayout: elements.length > 0 },
       seats,
       totals: {
@@ -398,7 +405,8 @@ exports.getRoomMap = async (req, res) => {
         occupied: seats.filter((s) => s.status === 'occupied').length,
         free: seats.filter((s) => s.status === 'free').length,
       },
-      courses: arrangements.map((a) => ({ arrangementId: a._id, courseCode: a.courseCode, count: a.students.length, candidateType: a.candidateType })),
+      courses: arrangements.map((a) => ({ arrangementId: a._id, courseCode: a.courseCode, count: a.students.length, candidateType: a.candidateType, needsRegeneration: !!a.needsRegeneration })),
+      needsRegeneration: arrangements.some((a) => a.needsRegeneration),
     });
   } catch (err) {
     res.status(500).json({ error: err.message });

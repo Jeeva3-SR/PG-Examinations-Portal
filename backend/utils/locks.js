@@ -23,4 +23,11 @@ function withLock(key, fn) {
     });
 }
 
-module.exports = { withLock };
+/** Several keys at once (taken in sorted order so two callers can't deadlock). */
+function withLocks(keys, fn) {
+  const sorted = [...new Set(keys)].sort();
+  const run = (i) => (i >= sorted.length ? fn() : withLock(sorted[i], () => run(i + 1)));
+  return run(0);
+}
+
+module.exports = { withLock, withLocks };

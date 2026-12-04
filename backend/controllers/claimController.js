@@ -89,7 +89,8 @@ exports.generateClaimsFromDuties = async (req, res) => {
     const day = (v) => (v && !Number.isNaN(new Date(v).getTime()) ? new Date(v).toISOString().slice(0, 10) : null);
     const completed = await CompletedDuty.find({ status: 'completed' }).lean();
     const inRange = completed.filter((d) => {
-      const date = String(d.dutyDetails?.date || '').slice(0, 10);
+      const raw = d.dutyDetails?.date;
+      const date = raw ? new Date(raw).toISOString().slice(0, 10) : '';
       return (!day(startDate) || date >= day(startDate)) && (!day(endDate) || date <= day(endDate));
     });
     const amount = Number(process.env.CLAIM_AMOUNT_PER_SESSION) || 500;

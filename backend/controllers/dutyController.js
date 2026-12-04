@@ -35,10 +35,21 @@ exports.addDuty = async (req, res) => {
       if (!['FN', 'AN'].includes(d.session)) return res.status(400).json({ message: 'Session must be FN or AN' });
       clean.push({ facultyId: faculty.facultyId, facultyName: faculty.name, room: String(d.room), date, session: d.session });
     }
-    const clash = await Duty.findOne({ $or: clean.map((d) => ({ facultyId: d.facultyId, date: d.date, session: d.session })) }).lean();
-    if (clash) return res.status(409).json({ message: `${clash.facultyName} already has a duty on ${clash.date} ${clash.session} (room ${clash.room}).` });
-    const savedDuties = await Duty.insertMany(clean);
-    res.status(201).json(savedDuties);
+    // Same person twice in one request
+    const seen = new Set();
+    for (const d of clean) {
+      const key = `${d.facultyId}|${d.date}|${d.session}`;
+      if (seen.has(key)) return res.status(409).json({ message: `${d.facultyName} is listed twice for ${d.date} ${d.session}.` });
+      seen.add(key);
+    }
+    // Check + insert under the same per-slot locks that auto-assign uses
+    const { withLocks } = require('../utils/locks');
+    return await withLocks(clean.map((d) => `duties|${d.date}|${d.session}`), async () => {
+      const clash = await Duty.findOne({ $or: clean.map((d) => ({ facultyId: d.facultyId, date: d.date, session: d.session })) }).lean();
+      if (clash) return res.status(409).json({ message: `${clash.facultyName} already has a duty on ${clash.date} ${clash.session} (room ${clash.room}).` });
+      const savedDuties = await Duty.insertMany(clean);
+      return res.status(201).json(savedDuties);
+    });
   } catch (error) {
     res.status(500).json({ message: 'Error saving duties', error });
   }
@@ -119,14 +130,18 @@ async function generateForSlot(dayKey, examSession, res) {
     const examDoc = { session: examSession };
     const start = new Date(`${dayKey}T00:00:00.000Z`);
     const end = new Date(`${dayKey}T23:59:59.999Z`);
-    const [seatingArrangements, allFaculty, existing] = await Promise.all([
+    const [seatingArrangements, activeProfiles, inactiveUsers, existing] = await Promise.all([
       SeatingArrangement.find({ date: { $gte: start, $lte: end }, session: examDoc.session }).lean(),
       Faculty.find({ isActive: { $ne: false } }).lean(),
+      require('../models/User').find({ isActive: false }, 'userId').lean(),
       Duty.find({ date: dayKey, session: examDoc.session }).lean(),
     ]);
     if (!seatingArrangements.length) {
       return res.status(400).json({ message: 'No seating arrangement for this exam slot yet. Generate seating first.' });
     }
+    // Deactivated logins are excluded even if their profile wasn't updated
+    const inactive = new Set(inactiveUsers.map((u) => u.userId));
+    const allFaculty = activeProfiles.filter((f) => !inactive.has(f.facultyId));
 
     // Merge arrangements by room
     const rooms = new Map();

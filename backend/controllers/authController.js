@@ -70,9 +70,13 @@ exports.register = asyncHandler(async (req, res) => {
     throw new AppError('A faculty profile with this ID already exists. Register with the email on that profile or contact the admin.', 409);
   }
 
+  // Emails aren't verified, so a profile the admin already gave Coordinator/HoD powers
+  // is only activated after the admin approves the new login (no silent takeover).
+  const elevated = Boolean(existingProfile && (existingProfile.roles || []).some((r) => r === 'coordinator' || r === 'hod'));
+
   // Registration profile remains strictly locked into the 'faculty' paradigm
   const user = new User({
-    userId, name, email: normalizedEmail, password, role: 'faculty', isActive: true,
+    userId, name, email: normalizedEmail, password, role: 'faculty', isActive: !elevated,
     department: req.body.department, employeeId: req.body.employeeId,
     bankAccount: req.body.bankAccount, ifscCode: req.body.ifscCode
   });
@@ -90,7 +94,12 @@ exports.register = asyncHandler(async (req, res) => {
     );
   }
 
-  res.status(201).json({ message: 'Registration successful. You can now log in.' });
+  res.status(201).json({
+    message: elevated
+      ? 'Registration received. This profile has Coordinator/HoD access, so the admin must activate your login before you can sign in.'
+      : 'Registration successful. You can now log in.',
+    pendingApproval: elevated,
+  });
 });
 
 exports.getProfile = asyncHandler(async (req, res) => {
@@ -124,6 +133,8 @@ exports.changeUserStatus = asyncHandler(async (req, res) => {
 
   user.isActive = req.body.isActive;
   await user.save();
+  // Keep the faculty profile in step (auto-assign and other lists use it)
+  await Faculty.updateOne({ facultyId: user.userId }, { $set: { isActive: req.body.isActive } });
 
   res.json({ message: 'User status updated successfully', user: { id: user._id, name: user.name, email: user.email, role: user.role, isActive: user.isActive } });
 });

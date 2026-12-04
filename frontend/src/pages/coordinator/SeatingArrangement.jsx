@@ -209,6 +209,12 @@ const SeatingArrangement = () => {
             </Card>
 
             {/* Arrangements Display */}
+            {arrangements.some((a) => a.needsRegeneration) && (
+              <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800">
+                Room layout changed for: {[...new Set(arrangements.filter((a) => a.needsRegeneration).map((a) => a.roomNumber))].join(', ')}. Regenerate those seating plans from Student Input before printing.
+              </div>
+            )}
+
             {arrangements.length > 0 && (
               <>
                 <div className="bg-gray-100 p-4 rounded mt-4 overflow-x-auto">

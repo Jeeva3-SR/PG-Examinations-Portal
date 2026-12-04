@@ -229,7 +229,8 @@ exports.getExamsByRange = async (req, res) => {
 };
 
 exports.addExam = async (req, res) => {
-  const { date, session, courseCode, courseName, specialization, department, examType } = req.body;
+  const { date, session, courseName, specialization, department, examType } = req.body;
+  const courseCode = req.body.courseCode == null ? req.body.courseCode : String(req.body.courseCode).trim();
   const normalizedDepartment = normalizeDepartment(department);
   const normalizedType = normalizeExamType(examType);
 
@@ -507,6 +508,7 @@ exports.getExamCount = async (req, res) => {
     const examCount = await Exam.countDocuments({});
     res.json({ examCount });
   } catch (error) {
+    if (error.name === 'ValidationError' || error.name === 'CastError') return res.status(400).json({ error: error.message });
     res.status(500).json({ message: 'Server error fetching exam count.' });
   }
 };

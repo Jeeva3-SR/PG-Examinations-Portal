@@ -1473,7 +1473,7 @@ export function useRoomDesigner(room, onRoomUpdate) {
         rowLabels, colLabels, startRowLabel, startColLabel,
         rowLabelOrder, colLabelOrder
       });
-      setSuccess('Layout saved successfully!');
+      setSuccess(res.data.warning ? `Layout saved. ${res.data.warning}` : 'Layout saved successfully!');
       setActiveVersionNumber(res.data.version);
       setMode('view');
       setIsViewingHistory(false);
