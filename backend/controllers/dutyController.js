@@ -134,7 +134,10 @@ async function generateForSlot(dayKey, examSession, res) {
     };
     const teachesCourse = (f, codes) => (f.courseCode && codes.has(String(f.courseCode).toUpperCase()))
       || (Array.isArray(f.classesHandled) && f.classesHandled.some((c) => c.courseCode && codes.has(String(c.courseCode).toUpperCase())));
-    const pool = shuffle([...allFaculty]);
+    // HoD and coordinators run the exams, so ordinary faculty are picked first;
+    // they're only used if nobody else is free.
+    const isStaff = (f) => (f.roles || []).some((r) => r === 'hod' || r === 'coordinator');
+    const pool = [...shuffle(allFaculty.filter((f) => !isStaff(f))), ...shuffle(allFaculty.filter(isStaff))];
 
     const duties = [];
     const shortfall = [];

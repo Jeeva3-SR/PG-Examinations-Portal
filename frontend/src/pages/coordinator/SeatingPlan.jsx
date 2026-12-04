@@ -175,8 +175,18 @@ const SeatingPlan = () => {
   };
 
   // Free-seat figures depend on the strategy (one per bench halves a room): refresh them
+  // (keeps the rooms the user picked; only their numbers change)
   useEffect(() => {
-    if (availability) loadSavedRooms();
+    if (!availability || !rooms.length) return;
+    api.get('/api/seating-arrangement/room-availability', { params: { entryId, strategy } })
+      .then((res) => {
+        const byNumber = new Map(res.data.rooms.map((r) => [r.roomNumber, r]));
+        setRooms((current) => current.map((room) => {
+          const info = byNumber.get(room.name);
+          return info ? { ...room, capacity: info.strategyCapacity ?? info.seatsFree, status: info.status } : room;
+        }));
+      })
+      .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [strategy]);
 
