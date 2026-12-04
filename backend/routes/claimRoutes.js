@@ -27,7 +27,7 @@ router.get('/faculty/:employeeId', auth, ctrl.getAllClaimsByFaculty);
 router.get('/advance-details', auth, ctrl.getAdvanceClaimDetails);
 
 // Forward advance claim letter data
-router.post('/forward-advance-letter', auth, ctrl.forwardAdvanceClaimLetter);
+router.post('/forward-advance-letter', coordinator, ctrl.forwardAdvanceClaimLetter);
 
 // Get latest forwarded advance claim letter
 router.get('/forwarded-advance-letter', auth, ctrl.getForwardedAdvanceLetters);

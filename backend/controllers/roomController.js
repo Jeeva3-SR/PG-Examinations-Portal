@@ -52,8 +52,15 @@ exports.updateRoom = async (req, res) => {
 
 exports.deleteRoom = async (req, res) => {
   try {
+    const room = await Room.findById(req.params.id);
+    if (!room) return res.status(404).json({ message: 'Room not found' });
+    // Don't delete a room that an upcoming seating plan still uses
+    const today = new Date(new Date().toISOString().slice(0, 10));
+    const inUse = await require('../models/SeatingArrangement').countDocuments({ roomNumber: room.roomNumber, date: { $gte: today } });
+    if (inUse) {
+      return res.status(409).json({ message: `Room ${room.roomNumber} is used by ${inUse} upcoming seating plan(s). Regenerate those plans without this room first.` });
+    }
     const deleted = await Room.findByIdAndDelete(req.params.id);
-    if (!deleted) return res.status(404).json({ message: 'Room not found' });
     
     // Cascading delete: Remove all layout versions associated with this room
     await RoomLayout.deleteMany({ room: req.params.id });
@@ -90,19 +97,23 @@ exports.saveRoomLayout = async (req, res) => {
       return res.status(404).json({ message: 'Room not found' });
     }
 
+    if (!Array.isArray(elements)) return res.status(400).json({ message: 'elements must be an array' });
+    // Seats without a status are available by default
+    elements.forEach((el) => {
+      if ((el.type === 'Seat' || el.type === 'Bench') && !el.status) el.status = 'Available';
+    });
+
     // Calculate calculatedCapacity from seats/benches with status 'Available'
     const calculatedCapacity = elements.filter(
       el => (el.type === 'Seat' || el.type === 'Bench') && el.status === 'Available'
     ).length;
 
-    // Get latest version number
+    // One save per room at a time (version numbers), and validate BEFORE touching the
+    // current version — a rejected save used to leave the room with no current layout.
+    return await require('../utils/locks').withLock(`layout|${roomId}`, async () => {
     const latestLayout = await RoomLayout.findOne({ room: roomId }).sort({ version: -1 });
     const nextVersion = latestLayout ? latestLayout.version + 1 : 1;
 
-    // Mark all other layout versions for this room as not current
-    await RoomLayout.updateMany({ room: roomId }, { isCurrent: false });
-
-    // Create the new layout version
     const newLayout = new RoomLayout({
       room: roomId,
       version: nextVersion,
@@ -121,13 +132,19 @@ exports.saveRoomLayout = async (req, res) => {
       modifiedByUserId: req.user ? req.user.userId : 'System'
     });
 
+    const validationError = newLayout.validateSync();
+    if (validationError) return res.status(400).json({ message: validationError.message });
+
     const savedLayout = await newLayout.save();
+    // Only now retire the previous versions
+    await RoomLayout.updateMany({ room: roomId, _id: { $ne: savedLayout._id } }, { isCurrent: false });
 
     // Update corresponding room capacity information
     room.calculatedCapacity = calculatedCapacity;
     await room.save();
 
-    res.status(201).json(savedLayout);
+    return res.status(201).json(savedLayout);
+    });
   } catch (error) {
     res.status(400).json({ message: error.message });
   }
@@ -154,14 +171,14 @@ exports.restoreRoomLayoutVersion = async (req, res) => {
       return res.status(404).json({ message: 'Layout version not found' });
     }
 
-    // Mark all versions as not current
-    await RoomLayout.updateMany({ room: roomId }, { isCurrent: false });
-
-    // Set restored version to current and update who restored it
+    // Make the restored version current first, then retire the others
+    // (restoring the already-current version used to leave none current)
     layout.isCurrent = true;
+    layout.markModified('isCurrent');
     layout.modifiedBy = req.user ? req.user.name : 'System';
     layout.modifiedByUserId = req.user ? req.user.userId : 'System';
     const savedLayout = await layout.save();
+    await RoomLayout.updateMany({ room: roomId, _id: { $ne: layout._id } }, { isCurrent: false });
 
     // Update room calculated capacity
     await Room.findByIdAndUpdate(roomId, { calculatedCapacity: layout.calculatedCapacity });

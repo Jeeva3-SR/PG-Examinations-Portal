@@ -50,6 +50,12 @@ app.use((err, req, res, next) => {
     return res.status(err.statusCode).json({ error: err.message });
   }
 
+  // Body parser errors: malformed JSON (400), body too large (413), etc.
+  if (err.type && err.status && err.status >= 400 && err.status < 500) {
+    const messages = { 'entity.parse.failed': 'Malformed JSON in request body', 'entity.too.large': 'Request body is too large' };
+    return res.status(err.status).json({ error: messages[err.type] || err.message });
+  }
+
   // Handle multer errors
   if (err.name === 'MulterError') {
     return res.status(400).json({

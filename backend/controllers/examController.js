@@ -236,6 +236,8 @@ exports.addExam = async (req, res) => {
   if (!date || !session || !courseCode || !courseName || !specialization || !normalizedDepartment) {
     return res.status(400).json({ message: 'All fields including department are required' });
   }
+  if (Number.isNaN(parseExamDate(date)?.getTime())) return res.status(400).json({ message: 'Invalid date' });
+  if (!['FN', 'AN'].includes(session)) return res.status(400).json({ message: 'Session must be FN or AN' });
 
   const duplicate = await findDuplicateExam({
     date,
@@ -345,7 +347,13 @@ exports.updateExam = async (req, res) => {
       return res.status(409).json({ message: DUPLICATE_MESSAGE });
     }
 
+    let rescheduleCleanup = null;
     if (scheduleChanged) {
+      // Seating and duties were for the old slot: remove them (only this exam's, and
+      // duties only for rooms no other exam uses) and move the student counts along.
+      rescheduleCleanup = await cleanupExamRelatedData({
+        _id: examDoc._id, date: oldDate, session: oldSession, courseCode: examDoc.courseCode,
+      });
       examDoc.originalDate = examDoc.originalDate || oldDate;
       examDoc.rescheduleType = rescheduleType;
       examDoc.rescheduleReason = rescheduleReason.trim();
@@ -365,6 +373,10 @@ exports.updateExam = async (req, res) => {
     const updatedExam = await examDoc.save();
 
     if (scheduleChanged) {
+      await StudentInput.updateMany({ examRef: examDoc._id }, { $set: { date: updatedExam.date, session: updatedExam.session } });
+    }
+
+    if (scheduleChanged) {
       await notifyAssignedPeople({
         session: updatedExam,
         type: 'rescheduled',
@@ -379,7 +391,16 @@ exports.updateExam = async (req, res) => {
       });
     }
 
-    res.json(enrichExam(updatedExam));
+    const response = enrichExam(updatedExam);
+    if (rescheduleCleanup) {
+      response.rescheduleCleanup = {
+        ...rescheduleCleanup,
+        note: rescheduleCleanup.seatingDeleted
+          ? 'The seating plan for the old slot was removed. Generate seating again for the new date.'
+          : null,
+      };
+    }
+    res.json(response);
   } catch (error) {
     if (error.code === 11000) {
       return res.status(409).json({ message: DUPLICATE_MESSAGE });
@@ -456,11 +477,24 @@ exports.upsertExam = async (req, res) => {
   if (!date || !courseCode) {
     return res.status(400).json({ error: 'date and courseCode are required' });
   }
+  const dateObj = parseExamDate(date);
+  if (Number.isNaN(dateObj?.getTime())) return res.status(400).json({ error: 'Invalid date' });
   try {
+    const existing = await Exam.findOne({ date: dateObj, courseCode });
+    // Creating needs the same fields as POST /api/exams; updating may change only some
+    if (!existing && (!['FN', 'AN'].includes(session) || !courseName || !department || !req.body.specialization)) {
+      return res.status(400).json({ error: 'To create an exam, session (FN/AN), courseName, specialization and department are required' });
+    }
     const updated = await Exam.findOneAndUpdate(
-      { date, courseCode },
-      { day, session, courseName, department },
-      { upsert: true, new: true }
+      { date: dateObj, courseCode },
+      {
+        day: day || dateObj.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }),
+        ...(session ? { session } : {}),
+        ...(courseName ? { courseName } : {}),
+        ...(department ? { department } : {}),
+        ...(req.body.specialization ? { specialization: req.body.specialization } : {}),
+      },
+      { upsert: true, new: true, runValidators: true }
     );
     res.json(updated);
   } catch (err) {

@@ -4,9 +4,10 @@ const ctrl = require('../controllers/facultyController');
 const roles = require('../controllers/roleAssignmentController');
 const { auth } = require('../middleware/auth');
 const { requireRole } = require('../middleware/roles');
+const { facultyPrivacy } = require('../middleware/facultyPrivacy');
 
 // Get all faculty members or a random sample
-router.get('/', auth, ctrl.getAllFaculty);
+router.get('/', auth, facultyPrivacy, ctrl.getAllFaculty);
 
 // Live roles of the logged-in user (frontend route guard)
 router.get('/me/roles', requireRole('faculty', 'admin'), roles.myRoles);
@@ -22,7 +23,7 @@ router.post('/:facultyId/roles', requireRole('admin'), roles.changeRole);
 router.post('/:facultyId/make-chief', requireRole('admin'), roles.makeChiefCoordinator);
 
 // Get faculty by ID
-router.get('/:facultyId', auth, ctrl.getFacultyById);
+router.get('/:facultyId', auth, facultyPrivacy, ctrl.getFacultyById);
 
 // Add new faculty member
 router.post('/', requireRole('admin'), ctrl.addFaculty);
@@ -34,10 +35,10 @@ router.put('/:id', auth, ctrl.updateFaculty);
 router.delete('/:id', requireRole('admin'), ctrl.deleteFaculty);
 
 // Get faculty by department
-router.get('/department/:department', auth, ctrl.getFacultyByDepartment);
+router.get('/department/:department', auth, facultyPrivacy, ctrl.getFacultyByDepartment);
 
 // Get faculty by specialization
-router.get('/specialization/:specialization', auth, ctrl.getFacultyBySpecialization);
+router.get('/specialization/:specialization', auth, facultyPrivacy, ctrl.getFacultyBySpecialization);
 
 // Update faculty availability
 router.patch('/:id/availability', requireRole('coordinator'), ctrl.updateFacultyAvailability);

@@ -40,7 +40,7 @@ router.post('/', coordinator, ctrl.addExam);
 router.post('/auto-generate', coordinator, ctrl.autoGenerateTimetable);
 router.put('/', coordinator, ctrl.upsertExam);
 
-router.get('/:id/delete-impact', ctrl.getDeleteImpact);
+router.get('/:id/delete-impact', coordinator, ctrl.getDeleteImpact);
 router.patch('/:id', coordinator, ctrl.updateExam);
 router.post('/:id/cancel', coordinator, ctrl.cancelExam);
 router.delete('/:id', coordinator, ctrl.deleteExam);

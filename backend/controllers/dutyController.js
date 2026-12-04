@@ -21,7 +21,23 @@ exports.addDuty = async (req, res) => {
     if (!Array.isArray(duties) || duties.length === 0) {
       return res.status(400).json({ message: 'Invalid payload. Expected an array of duties.' });
     }
-    const savedDuties = await Duty.insertMany(duties);
+    // Validate each duty: real faculty and room, YYYY-MM-DD date, FN/AN, no double booking
+    const facultyIds = [...new Set(duties.map((d) => String(d.facultyId || '')))];
+    const known = new Map((await Faculty.find({ facultyId: { $in: facultyIds } }, 'facultyId name').lean()).map((f) => [f.facultyId, f]));
+    const rooms = new Set((await Room.find({}, 'roomNumber').lean()).map((r) => r.roomNumber));
+    const clean = [];
+    for (const d of duties) {
+      const faculty = known.get(String(d.facultyId || ''));
+      if (!faculty) return res.status(400).json({ message: `Unknown faculty: ${d.facultyId}` });
+      if (!rooms.has(String(d.room || ''))) return res.status(400).json({ message: `Unknown room: ${d.room}` });
+      const date = String(d.date || '').slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(new Date(date).getTime())) return res.status(400).json({ message: `Invalid date: ${d.date}` });
+      if (!['FN', 'AN'].includes(d.session)) return res.status(400).json({ message: 'Session must be FN or AN' });
+      clean.push({ facultyId: faculty.facultyId, facultyName: faculty.name, room: String(d.room), date, session: d.session });
+    }
+    const clash = await Duty.findOne({ $or: clean.map((d) => ({ facultyId: d.facultyId, date: d.date, session: d.session })) }).lean();
+    if (clash) return res.status(409).json({ message: `${clash.facultyName} already has a duty on ${clash.date} ${clash.session} (room ${clash.room}).` });
+    const savedDuties = await Duty.insertMany(clean);
     res.status(201).json(savedDuties);
   } catch (error) {
     res.status(500).json({ message: 'Error saving duties', error });
@@ -98,13 +114,14 @@ exports.generateSlot = async (req, res) => {
 };
 
 async function generateForSlot(dayKey, examSession, res) {
-  {
+  // One generation per slot at a time, so two clicks can't book the same faculty twice
+  return require('../utils/locks').withLock(`duties|${dayKey}|${examSession}`, async () => {
     const examDoc = { session: examSession };
     const start = new Date(`${dayKey}T00:00:00.000Z`);
     const end = new Date(`${dayKey}T23:59:59.999Z`);
     const [seatingArrangements, allFaculty, existing] = await Promise.all([
       SeatingArrangement.find({ date: { $gte: start, $lte: end }, session: examDoc.session }).lean(),
-      Faculty.find().lean(),
+      Faculty.find({ isActive: { $ne: false } }).lean(),
       Duty.find({ date: dayKey, session: examDoc.session }).lean(),
     ]);
     if (!seatingArrangements.length) {
@@ -161,7 +178,7 @@ async function generateForSlot(dayKey, examSession, res) {
       created: duties.length,
       shortfallRooms: [...new Set(shortfall)],
     });
-  }
+  });
 }
 
 exports.getDates = async (req, res) => {
@@ -211,20 +228,39 @@ exports.getByFaculty = async (req, res) => {
   }
 };
 
+/**
+ * Marks a duty completed / not completed. The duty must exist, and the record is
+ * always attributed to the faculty the duty belongs to. A faculty member can only
+ * mark their own duties; coordinators/admin can mark anyone's.
+ */
 exports.markCompleted = async (req, res) => {
   try {
-    let { dutyId, facultyId, facultyName, status } = req.body;
-    if (!dutyId || !facultyId || !['completed', 'not completed'].includes(status)) {
+    const { status } = req.body;
+    const dutyId = typeof req.body.dutyId === 'string' ? req.body.dutyId : null; // no query operators
+    if (!dutyId || !/^[a-f\d]{24}$/i.test(dutyId) || !['completed', 'not completed'].includes(status)) {
       return res.status(400).json({ message: 'Invalid data' });
     }
-    if (!facultyName) {
-      const faculty = await Faculty.findOne({ facultyId });
-      if (!faculty) return res.status(404).json({ message: 'Faculty not found' });
-      facultyName = faculty.name;
+    const duty = await Duty.findById(dutyId).lean();
+    if (!duty) return res.status(404).json({ message: 'Duty not found' });
+
+    const { loadFacultyRoles } = require('../middleware/roles');
+    const roles = await loadFacultyRoles(req);
+    const isCoordinator = roles.includes('coordinator') || roles.includes('admin');
+    const me = req.faculty?.facultyId || req.user?.userId;
+    if (!isCoordinator && duty.facultyId !== me) {
+      return res.status(403).json({ message: 'You can only update your own duties.' });
     }
+
     const result = await CompletedDuty.findOneAndUpdate(
       { dutyId },
-      { facultyId, facultyName, status, updatedAt: new Date() },
+      {
+        dutyId,
+        facultyId: duty.facultyId,
+        facultyName: duty.facultyName,
+        dutyDetails: { date: duty.date, session: duty.session, courseName: duty.courseName || '' },
+        status,
+        updatedAt: new Date(),
+      },
       { upsert: true, new: true }
     );
     res.status(200).json(result);
@@ -256,20 +292,8 @@ exports.getCompleted = async (req, res) => {
   }
 };
 
+// POST /api/duties/:id/complete — same rules as markCompleted (was always a 500: dutyId was never set)
 exports.complete = async (req, res) => {
-  try {
-    const duty = await Duty.findById(req.params.id);
-    if (!duty) return res.status(404).json({ message: 'Duty not found' });
-
-    const completedDuty = new CompletedDuty({
-      facultyId: duty.facultyId,
-      facultyName: duty.facultyName,
-      dutyDetails: { date: duty.date, session: duty.session, courseName: duty.courseName },
-      status: 'completed',
-    });
-    await completedDuty.save();
-    res.status(201).json({ message: 'Duty marked as complete' });
-  } catch (error) {
-    res.status(500).json({ message: error.message });
-  }
+  req.body = { dutyId: req.params.id, status: 'completed' };
+  return exports.markCompleted(req, res);
 };
