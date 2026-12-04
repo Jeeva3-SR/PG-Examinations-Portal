@@ -48,10 +48,10 @@ const FacultyRegister = () => {
       // Reset form fields
       setForm({ userId: '', name: '', email: '', password: '', role: 'faculty' });
       
-      // Smooth auto-redirect to login after a 2-second success showcase
+      // Smooth auto-redirect to login (longer when the admin must approve, so the message can be read)
       setTimeout(() => {
         navigate('/login');
-      }, 2000);
+      }, res.data.pendingApproval ? 6000 : 2000);
       
     } catch (err) {
       setError(err.response?.data?.error || 'Registration failed.');

@@ -1,5 +1,6 @@
 const User = require('../models/User');
 const Faculty = require('../models/Faculty');
+const { idMatcher, isValidEmail } = require('../utils/ids');
 const { getJwtSecret } = require('../utils/jwtSecret');
 const jwt = require('jsonwebtoken');
 const { normalizeEmail, formatUserResponse } = require('../utils/helpers');
@@ -36,6 +37,7 @@ exports.login = asyncHandler(async (req, res) => {
   const passwordMatches = user ? await user.comparePassword(normalizedPassword) : false;
 
   if (!user || !passwordMatches) throw new AppError('Invalid credentials', 401);
+  if (user.approvalStatus === 'pending') throw new AppError('Your registration is awaiting admin approval. You can log in once the admin approves it.', 403);
   if (user.isActive === false) throw new AppError('Your account has been deactivated.', 403);
 
   // Strict Role Enforcement: Explicitly permit only faculty and admin tiers
@@ -57,15 +59,19 @@ exports.register = asyncHandler(async (req, res) => {
   if (typeof name !== 'string' || typeof email !== 'string' || typeof password !== 'string') throw new AppError('Invalid registration details.', 400);
   if (password.length < 6) throw new AppError('Password must be at least 6 characters.', 400);
 
+  if (req.body.userId !== undefined && typeof req.body.userId !== 'string') throw new AppError('Invalid faculty ID.', 400);
+  if (!isValidEmail(email)) throw new AppError('Please enter a valid email address.', 400);
   const normalizedEmail = normalizeEmail(email);
-  const userId = String(req.body.userId || `FAC-${Date.now()}`).trim();
+  let userId = String(req.body.userId || `FAC-${Date.now()}`).trim();
 
-  const existingUser = await User.findOne({ $or: [{ userId }, { email: normalizedEmail }] });
-  if (existingUser) throw new AppError('User with this email already exists.', 400);
+  // IDs are matched ignoring case ("f960" is the same person as "F960")
+  const existingUser = await User.findOne({ $or: [{ userId: idMatcher(userId) }, { email: normalizedEmail }] });
+  if (existingUser) throw new AppError('User with this email or faculty ID already exists.', 400);
 
   // A faculty profile created by the admin (possibly with roles) can only be claimed
   // by someone registering with the same email — otherwise anyone could take it over.
-  const existingProfile = await Faculty.findOne({ facultyId: userId });
+  const existingProfile = await Faculty.findOne({ facultyId: idMatcher(userId) });
+  if (existingProfile) userId = existingProfile.facultyId; // keep the stored spelling
   if (existingProfile && existingProfile.email && normalizeEmail(existingProfile.email) !== normalizedEmail) {
     throw new AppError('A faculty profile with this ID already exists. Register with the email on that profile or contact the admin.', 409);
   }
@@ -77,6 +83,7 @@ exports.register = asyncHandler(async (req, res) => {
   // Registration profile remains strictly locked into the 'faculty' paradigm
   const user = new User({
     userId, name, email: normalizedEmail, password, role: 'faculty', isActive: !elevated,
+    approvalStatus: elevated ? 'pending' : 'approved',
     department: req.body.department, employeeId: req.body.employeeId,
     bankAccount: req.body.bankAccount, ifscCode: req.body.ifscCode
   });
@@ -132,11 +139,13 @@ exports.changeUserStatus = asyncHandler(async (req, res) => {
   if (typeof req.body.isActive !== 'boolean') throw new AppError('isActive must be a boolean value', 400);
 
   user.isActive = req.body.isActive;
+  // Activating a pending registration approves it
+  if (req.body.isActive) user.approvalStatus = 'approved';
   await user.save();
   // Keep the faculty profile in step (auto-assign and other lists use it)
   await Faculty.updateOne({ facultyId: user.userId }, { $set: { isActive: req.body.isActive } });
 
-  res.json({ message: 'User status updated successfully', user: { id: user._id, name: user.name, email: user.email, role: user.role, isActive: user.isActive } });
+  res.json({ message: 'User status updated successfully', user: { id: user._id, name: user.name, email: user.email, role: user.role, isActive: user.isActive, approvalStatus: user.approvalStatus } });
 });
 
 exports.forgotPassword = asyncHandler(async (req, res) => {
@@ -182,6 +191,7 @@ exports.resetPassword = asyncHandler(async (req, res) => {
   });
 
   if (!user) throw new AppError('Password reset token is invalid or has expired.', 400);
+  if (user.approvalStatus === 'pending') throw new AppError('This registration is awaiting admin approval.', 403);
   if (user.isActive === false) throw new AppError('This account has been deactivated.', 403);
 
   user.password = password;

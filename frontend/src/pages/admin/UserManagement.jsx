@@ -242,11 +242,13 @@ const UserManagement = () => {
                   </td>
                   <td className="px-6 py-4">
                     <span className={`inline-flex px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-wider border ${
-                      user.isActive 
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200' 
-                        : 'bg-rose-50 text-rose-700 border-rose-200'
+                      user.approvalStatus === 'pending'
+                        ? 'bg-amber-50 text-amber-700 border-amber-200'
+                        : user.isActive
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-rose-50 text-rose-700 border-rose-200'
                     }`}>
-                      {user.isActive ? 'Active' : 'Inactive'}
+                      {user.approvalStatus === 'pending' ? 'Pending approval' : user.isActive ? 'Active' : 'Inactive'}
                     </span>
                   </td>
                   <td className="px-6 py-4 text-center whitespace-nowrap">
@@ -266,7 +268,7 @@ const UserManagement = () => {
                       ) : (
                         <>
                           <ToggleRight className="w-3.5 h-3.5" />
-                          <span>Activate</span>
+                          <span>{user.approvalStatus === 'pending' ? 'Approve' : 'Activate'}</span>
                         </>
                       )}
                     </button>
