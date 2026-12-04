@@ -196,3 +196,15 @@ test('invigilation letter lists duties with candidate counts', () => {
   assert.match(text, /Invigilation duty allotment/);
   assert.match(makeRefNo('invigilation', 4, new Date('2026-12-04')), /INV\/2026\/005$/);
 });
+
+test('one-student-per-bench also skips benches used by another course in the slot', () => {
+  const layout = [
+    { id: 'a1', type: 'Bench', status: 'Available', label: '1', x: 0, y: 0, benchId: 'b1' },
+    { id: 'a2', type: 'Bench', status: 'Available', label: '2', x: 1, y: 0, benchId: 'b1' },
+    { id: 'c1', type: 'Bench', status: 'Available', label: '3', x: 0, y: 1, benchId: 'b2' },
+    { id: 'c2', type: 'Bench', status: 'Available', label: '4', x: 1, y: 1, benchId: 'b2' },
+  ];
+  const assigned = mapStudentsToSeats(students(2), layout, 4, { strategy: 'one-student-per-bench', occupiedSeats: ['1'] });
+  assert.deepEqual(assigned.map((s) => s.seatId), ['c1']);
+  assert.equal(capacityFor(layout, 'one-student-per-bench', 4, ['1']), 1);
+});

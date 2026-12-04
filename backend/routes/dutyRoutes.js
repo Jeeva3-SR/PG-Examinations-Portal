@@ -23,6 +23,9 @@ router.get('/range', auth, ctrl.getByRange);
 // Auto-generate duties for a session
 router.post('/generate/:examId', coordinator, ctrl.generate);
 
+// Auto-assign invigilators for a date + session (Duties page)
+router.post('/generate-slot', coordinator, ctrl.generateSlot);
+
 // Get distinct dates and sessions
 router.get('/dates', auth, ctrl.getDates);
 

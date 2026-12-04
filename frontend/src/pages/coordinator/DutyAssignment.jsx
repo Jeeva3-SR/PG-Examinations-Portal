@@ -22,6 +22,8 @@ const DutyAssignment = () => {
     const [statusMap, setStatusMap] = useState({});
     const [roomStudentCount, setRoomStudentCount] = useState({});
     const [selectedFacultyByRoom, setSelectedFacultyByRoom] = useState({});
+    const [generating, setGenerating] = useState(false);
+    const [notice, setNotice] = useState('');
 
     const fetchAllDuties = useCallback(() => {
         api.get('/api/duties')
@@ -96,6 +98,26 @@ const DutyAssignment = () => {
                 .catch(() => setError('Failed to fetch rooms for the selected session.'));
         }
     }, [selectedDateSession]);
+
+    // Auto-assign invigilators: 1 per 30 candidates per room, course teachers first,
+    // nobody twice in the slot; rooms that already have enough are left alone.
+    const autoAssign = async () => {
+        if (!selectedDateSession) return;
+        const { date, session } = JSON.parse(selectedDateSession);
+        setGenerating(true);
+        setError(null);
+        setNotice('');
+        try {
+            const res = await api.post('/api/duties/generate-slot', { date: String(date).slice(0, 10), session });
+            const short = res.data.shortfallRooms?.length ? ` Not enough free faculty for: ${res.data.shortfallRooms.join(', ')}.` : '';
+            setNotice(`${res.data.message}.${short}`);
+            fetchAllDuties();
+        } catch (err) {
+            setError(err.response?.data?.message || 'Could not auto-assign invigilators.');
+        } finally {
+            setGenerating(false);
+        }
+    };
 
     const assignDutyToRoom = async (room, facultyId) => {
         if (!facultyId || !selectedDateSession) return;
@@ -201,6 +223,20 @@ const DutyAssignment = () => {
                         ))}
                     </select>
                 </div>
+
+                {selectedDateSession && rooms.length > 0 && (
+                    <div className="mb-6 flex flex-wrap items-center gap-3">
+                        <button
+                            type="button"
+                            onClick={autoAssign}
+                            disabled={generating}
+                            className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700 disabled:opacity-50"
+                        >
+                            {generating ? 'Assigning…' : 'Auto-assign invigilators'}
+                        </button>
+                        {notice && <span className="text-sm text-emerald-700">{notice}</span>}
+                    </div>
+                )}
 
                 {/* Rooms Grid */}
                 {selectedDateSession && rooms.length === 0 && !isLoading && (

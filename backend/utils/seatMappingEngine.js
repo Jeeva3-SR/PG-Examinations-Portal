@@ -155,10 +155,22 @@ const getSeatOrder = (seats = [], strategy, studentCount = Infinity) => {
 
 /** How many students a room can take with a strategy. */
 const capacityFor = (layoutElements = [], strategy, fallbackCapacity = 0, occupiedSeats = []) => {
+  if (!layoutElements.length) return Math.max(0, (Number(fallbackCapacity) || 0) - new Set((occupiedSeats || []).map(String)).size);
+  return getSeatOrder(freeSeats(layoutElements, strategy, occupiedSeats), strategy).length;
+};
+
+/**
+ * Removes seats that are already taken. With one-student-per-bench, a bench that
+ * already has a student from another course in this slot is skipped entirely,
+ * so the rule holds across courses sharing the room.
+ */
+const freeSeats = (layoutElements, strategy, occupiedSeats = []) => {
   const occupied = new Set((occupiedSeats || []).map(String));
-  const seats = buildSeatPool(layoutElements).filter((s) => !occupied.has(s.label) && !occupied.has(s.id));
-  if (!layoutElements.length) return Math.max(0, (Number(fallbackCapacity) || 0) - occupied.size);
-  return getSeatOrder(seats, strategy).length;
+  const pool = buildSeatPool(layoutElements);
+  const isTaken = (s) => occupied.has(s.label) || occupied.has(s.id);
+  if (normalizeStrategy(strategy) !== 'one-student-per-bench') return pool.filter((s) => !isTaken(s));
+  const busyBenches = new Set(pool.filter((s) => s.benchId && isTaken(s)).map((s) => s.benchId));
+  return pool.filter((s) => !isTaken(s) && !(s.benchId && busyBenches.has(s.benchId)));
 };
 
 const buildCategoryQueues = (students, sortByRegNo) => {
@@ -216,8 +228,7 @@ const mapStudentsToSeats = (students = [], layoutElements = [], roomCapacity = 0
 
   let orderedSeats;
   if (hasLayout) {
-    const seats = buildSeatPool(layoutElements).filter((s) => !occupied.has(s.label) && !occupied.has(s.id));
-    orderedSeats = getSeatOrder(seats, strategy, students.length);
+    orderedSeats = getSeatOrder(freeSeats(layoutElements, strategy, config.occupiedSeats), strategy, students.length);
   } else {
     // No layout drawn: numbered seats 1..capacity, skipping occupied numbers
     const capacity = Number(roomCapacity) || students.length;

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import api from '../lib/api';
 
 const ACCEPTED_EXTENSIONS = ['xlsx', 'xls', 'csv'];
@@ -252,6 +252,18 @@ const TimetableUpload = ({ onUploadSuccess, departmentOptions = [] }) => {
     setPreviewExams((prev) => prev.filter((_, i) => i !== index));
   };
 
+  // Warn (don't block) when an edit puts two papers of one specialization on the same day
+  const sameDayClashes = useMemo(() => {
+    const byKey = new Map();
+    previewExams.forEach((exam) => {
+      if (!exam.date || !exam.specialization) return;
+      const key = `${exam.date}|${exam.specialization.trim().toLowerCase()}`;
+      if (!byKey.has(key)) byKey.set(key, { date: exam.date, specialization: exam.specialization.trim(), codes: new Set() });
+      byKey.get(key).codes.add(String(exam.courseCode || '').trim().toUpperCase());
+    });
+    return [...byKey.values()].filter((g) => g.codes.size > 1);
+  }, [previewExams]);
+
   const handleCommit = async () => {
     if (previewExams.length === 0) {
       setError('No exams to commit. Extract a timetable first.');
@@ -497,6 +509,17 @@ const TimetableUpload = ({ onUploadSuccess, departmentOptions = [] }) => {
         </div>
       </form>
       </>
+      )}
+
+      {sameDayClashes.length > 0 && (
+        <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800 text-left">
+          <p className="font-semibold mb-1">Same specialization has more than one paper on a day:</p>
+          <ul className="list-disc ml-5">
+            {sameDayClashes.map((g) => (
+              <li key={`${g.date}-${g.specialization}`}>{g.date} — {g.specialization}: {[...g.codes].join(', ')}</li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {unscheduled.length > 0 && (

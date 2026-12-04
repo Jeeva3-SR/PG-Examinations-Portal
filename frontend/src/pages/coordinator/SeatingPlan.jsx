@@ -174,6 +174,12 @@ const SeatingPlan = () => {
     setLoadingRooms(false);
   };
 
+  // Free-seat figures depend on the strategy (one per bench halves a room): refresh them
+  useEffect(() => {
+    if (availability) loadSavedRooms();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [strategy]);
+
   const downloadPdf = async () => {
     let info = {};
     const date = slot?.date ? String(slot.date).slice(0, 10) : '';

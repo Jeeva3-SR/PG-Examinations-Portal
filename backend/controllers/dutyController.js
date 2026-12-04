@@ -78,8 +78,28 @@ exports.generate = async (req, res) => {
   try {
     const examDoc = await Exam.findById(req.params.examId);
     if (!examDoc) return res.status(404).json({ message: 'Exam not found' });
+    return generateForSlot(examDoc.date.toISOString().split('T')[0], examDoc.session, res);
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+};
 
-    const dayKey = examDoc.date.toISOString().split('T')[0];
+// POST /api/duties/generate-slot { date: 'YYYY-MM-DD', session: 'FN' | 'AN' } — used by the Duties page
+exports.generateSlot = async (req, res) => {
+  const { date, session } = req.body;
+  if (!date || !['FN', 'AN'].includes(session)) return res.status(400).json({ message: 'date and session (FN/AN) are required' });
+  const parsed = new Date(date);
+  if (Number.isNaN(parsed.getTime())) return res.status(400).json({ message: 'Invalid date' });
+  try {
+    return await generateForSlot(parsed.toISOString().slice(0, 10), session, res);
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+};
+
+async function generateForSlot(dayKey, examSession, res) {
+  {
+    const examDoc = { session: examSession };
     const start = new Date(`${dayKey}T00:00:00.000Z`);
     const end = new Date(`${dayKey}T23:59:59.999Z`);
     const [seatingArrangements, allFaculty, existing] = await Promise.all([
@@ -133,15 +153,13 @@ exports.generate = async (req, res) => {
     }
 
     if (duties.length) await Duty.insertMany(duties);
-    res.status(201).json({
+    return res.status(201).json({
       message: duties.length ? `Generated ${duties.length} invigilation duty(ies)` : 'Every room already has enough invigilators',
       created: duties.length,
       shortfallRooms: [...new Set(shortfall)],
     });
-  } catch (error) {
-    res.status(500).json({ message: error.message });
   }
-};
+}
 
 exports.getDates = async (req, res) => {
   try {
