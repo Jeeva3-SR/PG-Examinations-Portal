@@ -208,3 +208,14 @@ test('one-student-per-bench also skips benches used by another course in the slo
   assert.deepEqual(assigned.map((s) => s.seatId), ['c1']);
   assert.equal(capacityFor(layout, 'one-student-per-bench', 4, ['1']), 1);
 });
+
+test('spread uses empty benches before benches shared with another course', () => {
+  const layout = [];
+  for (let b = 0; b < 3; b += 1) {
+    layout.push({ id: `b${b}l`, type: 'Bench', status: 'Available', label: `${b * 2 + 1}`, x: 0, y: b, benchId: `bench${b}` });
+    layout.push({ id: `b${b}r`, type: 'Bench', status: 'Available', label: `${b * 2 + 2}`, x: 1, y: b, benchId: `bench${b}` });
+  }
+  // seat 1 (bench0) is taken by another course
+  const assigned = mapStudentsToSeats(students(2), layout, 6, { strategy: 'spread', occupiedSeats: ['1'] });
+  assert.ok(assigned.every((s) => !s.seatId.startsWith('b0')), 'should not sit next to the other course while empty benches exist');
+});

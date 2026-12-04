@@ -687,8 +687,10 @@ test('10. faculty E updates own profile but cannot change roles or edit someone 
   body = expectStatus(ex, 200, 'own user record');
   check(!('password' in body) && !('resetPasswordToken' in body), 'no password hash in user record', ex);
   expectStatus(await call('GET', '/api/users/F001', T.E), 403, 'E reading A user record');
-  // password change via profile is re-hashed: log in with the new password
-  expectStatus(await call('PATCH', '/api/profile', T.E, { password: 'NewPass@1' }), 200, 'change password');
+  // password can't be changed through the profile (needs the current password)
+  expectStatus(await call('PATCH', '/api/profile', T.E, { password: 'NewPass@1' }), 400, 'PATCH /profile password refused');
+  // change-password: hashed once, so the new password works (it used to be double-hashed)
+  expectStatus(await call('POST', '/api/users/me/change-password', T.E, { currentPassword: 'Faculty@123', newPassword: 'NewPass@1' }), 200, 'change password');
   await login('elango@annauniv.edu', 'NewPass@1');
 });
 

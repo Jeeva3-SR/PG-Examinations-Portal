@@ -2,7 +2,7 @@
 
 This note lists each item from the task list, what it does now, and where the code is.
 Tests (no MongoDB needed):
-- `cd backend && npm test` — 181 unit and API tests.
+- `cd backend && npm test` — 182 unit and API tests.
 - `npm run test:e2e` — the whole workflow over real HTTP (login → roles → timetable → course sync → student lists → seating → seat moves → duties → QP orders → ACoE letters) against an in-memory database that runs real mongoose (validation, hooks, unique indexes).
 - `npm run serve:memory` — the same in-memory backend on :5100 with demo data, a room-booking mock (:6100) and a timetable-module mock (:6200); logins are printed at startup. Point the frontend at it to click through without a database.
 
@@ -40,6 +40,14 @@ Tests (no MongoDB needed):
 - Broken links: "Assign Invigilator", Claims → Settlement, QP Orders login redirect.
 - `npm test` pointed at a missing test file.
 - Student lists are stored on local disk (`backend/uploads/`) when S3 isn't configured, so the full flow runs in development.
+
+## Final QA round (security and workflow fixes)
+- Registration onto a profile that already has Coordinator/HoD access needs the admin to activate the login (Admin → Users).
+- Faculty personal details (DOB, pay, phone, bank) are visible only to the admin and the person.
+- Claims: generated from completed duties; coordinator signs off, HoD approves/rejects (HoD → Sign Off); faculty request release (Release Claim).
+- Cancelling/rescheduling an exam only clears that exam's seating and the duties of rooms no other exam uses; rescheduling moves its student counts.
+- Seating, duty assignment, layout saves and coordinator ranks are serialised so simultaneous requests can't double-book seats or people.
+- Changing a room layout flags affected seating plans for regeneration.
 
 ## Trying items 5 and 10 without the other modules
 - **Room booking (10):** `cd backend && npm run mock:room-booking`, then set `ROOM_BOOKING_API_URL=http://localhost:6100/api/bookings` in `backend/.env`. Edit `backend/dev/bookings.json` to book rooms (re-read on every request).

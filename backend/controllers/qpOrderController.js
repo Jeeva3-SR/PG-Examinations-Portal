@@ -29,10 +29,13 @@ exports.addOrder = async (req, res) => {
   }
 };
 
+const QP_STATUSES = ['Waiting for Response', 'Approved', 'Rejected'];
+
 exports.updateOrderStatus = async (req, res) => {
   try {
     const { status } = req.body;
-    const updatedOrder = await QPOrder.findByIdAndUpdate(req.params.id, { status }, { new: true });
+    if (!QP_STATUSES.includes(status)) return res.status(400).json({ message: `status must be one of: ${QP_STATUSES.join(', ')}` });
+    const updatedOrder = await QPOrder.findByIdAndUpdate(req.params.id, { status }, { new: true, runValidators: true });
     if (!updatedOrder) return res.status(404).json({ message: 'Order not found' });
     res.json(updatedOrder);
   } catch (error) {
@@ -141,7 +144,14 @@ exports.generateArrearEvalLetter = async (req, res) => {
   try {
     const studentInputs = await StudentInput.find({ cegArrear: { $ne: 0 } });
     const rows = await Promise.all(studentInputs.map(async (input) => {
-      const faculty = await Faculty.findOne({ course: input.courseCode }) || await Faculty.findOne({ course: input.courseName });
+      // Evaluator = the QP setter for the course (arrear order first), else the course teacher
+      // (Faculty has no 'course' field, so the old lookup never found anyone)
+      const order = await QPOrder.findOne({ courseCode: input.courseCode, type: 'arrear', status: { $ne: 'Rejected' } })
+        || await QPOrder.findOne({ courseCode: input.courseCode, status: { $ne: 'Rejected' } });
+      const assignment = order ? null : await require('../models/SubjectAssignment').findOne({ courseCode: input.courseCode });
+      const faculty = order
+        ? { name: order.facultyName, facultyId: order.facultyId }
+        : assignment ? { name: assignment.facultyName, facultyId: assignment.facultyId } : null;
       return {
         courseCode: input.courseCode,
         courseName: input.courseName,
@@ -188,6 +198,7 @@ exports.bulkUpdateStatus = async (req, res) => {
   if (!orderIds || !status || !Array.isArray(orderIds)) {
     return res.status(400).json({ error: 'Invalid request body' });
   }
+  if (!QP_STATUSES.includes(status)) return res.status(400).json({ error: `status must be one of: ${QP_STATUSES.join(', ')}` });
   try {
     await QPOrder.updateMany({ _id: { $in: orderIds } }, { $set: { status } });
     res.status(200).json({ message: 'Bulk update successful' });

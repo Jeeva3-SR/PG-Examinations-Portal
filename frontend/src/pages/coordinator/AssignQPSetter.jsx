@@ -232,6 +232,30 @@ const AssignQPSetter = () => {
     sessionStorage.setItem('assignedRows', JSON.stringify(assignedRows));
   }, [assignedRows]);
 
+  // The assignments are saved on the server: load them so the table survives a new
+  // login and is the same for every coordinator (it used to live only in this tab).
+  useEffect(() => {
+    if (!courses.length) return;
+    api.get('/api/assigned-qpsetters')
+      .then((res) => {
+        const rows = (res.data || []).map((a) => {
+          const course = courses.find((c) => c.courseName === a.subject || c.courseCode === a.subject);
+          return {
+            courseName: course?.courseName || a.subject,
+            courseCode: course?.courseCode || '',
+            facultyName: a.facultyName,
+            facultyId: a.facultyId,
+            generatedType: null,
+          };
+        });
+        setAssignedRows((prev) => rows.map((row) => {
+          const local = prev.find((p) => p.courseName === row.courseName && p.facultyId === row.facultyId);
+          return local ? { ...row, generatedType: local.generatedType } : row;
+        }));
+      })
+      .catch(() => {});
+  }, [courses]);
+
   const getQpOrderForRow = (row) => {
     return qpOrders.find(
       (order) =>

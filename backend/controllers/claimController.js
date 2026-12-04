@@ -10,7 +10,7 @@ const QPOrder = require('../models/QPOrder');
 exports.getAllClaims = async (req, res) => {
   try {
     const claims = await Claim.find()
-      .sort({ claimDate: -1 });
+      .sort({ createdAt: -1 });
     res.json(claims);
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -29,7 +29,12 @@ exports.addClaim = async (req, res) => {
     }
     const existing = await Claim.findOne({ claimId });
     if (existing) {
-      return res.status(400).json({ message: 'Claim already exists' });
+      if (existing.status === 'Signed Off') return res.status(400).json({ message: 'Claim already signed off' });
+      // A generated (Pending) claim is signed off in place
+      existing.amount = amount;
+      existing.status = 'Signed Off';
+      await existing.save();
+      return res.status(200).json(existing);
     }
     const newClaim = new Claim({ claimId, facultyId, facultyName, dutyType, amount, status });
     await newClaim.save();
@@ -72,55 +77,29 @@ exports.deleteClaim = async (req, res) => {
   }
 }
 
-exports.generateClaimsFromDuties =  async (req, res) => {
+/**
+ * POST /api/claims/generate { startDate?, endDate? }
+ * Creates a Pending invigilation claim for every completed duty in the range that
+ * doesn't have one yet (the old version queried fields the Duty model doesn't have
+ * and always created nothing). Amount: CLAIM_AMOUNT_PER_SESSION (default ₹500).
+ */
+exports.generateClaimsFromDuties = async (req, res) => {
   try {
-    const { startDate, endDate } = req.body;
-    const duties = await Duty.find({
-      date: {
-        $gte: new Date(startDate),
-        $lte: new Date(endDate),
-      },
-      status: 'Completed',
+    const { startDate, endDate } = req.body || {};
+    const day = (v) => (v && !Number.isNaN(new Date(v).getTime()) ? new Date(v).toISOString().slice(0, 10) : null);
+    const completed = await CompletedDuty.find({ status: 'completed' }).lean();
+    const inRange = completed.filter((d) => {
+      const raw = d.dutyDetails?.date;
+      const date = raw ? new Date(raw).toISOString().slice(0, 10) : '';
+      return (!day(startDate) || date >= day(startDate)) && (!day(endDate) || date <= day(endDate));
     });
-
-    // Group duties by invigilator
-    const dutiesByInvigilator = duties.reduce((acc, duty) => {
-      const key = duty.invigilator.employeeId;
-      if (!acc[key]) {
-        acc[key] = {
-          facultyName: duty.invigilator.name,
-          department: duty.invigilator.department,
-          employeeId: duty.invigilator.employeeId,
-          sessions: [],
-        };
-      }
-      acc[key].sessions.push({
-        date: duty.date,
-        session: duty.session,
-        courseCode: duty.courseCode,
-        room: duty.room,
-      });
-      return acc;
-    }, {});
-
-    // Create claims
-    const claims = Object.values(dutiesByInvigilator).map(invigilator => {
-      const sessionCount = invigilator.sessions.length;
-      const amount = sessionCount * 500; // ₹500 per session
-
-      return new Claim({
-        facultyName: invigilator.facultyName,
-        department: invigilator.department,
-        employeeId: invigilator.employeeId,
-        dutyType: 'Invigilation',
-        amount,
-        sessions: invigilator.sessions,
-        status: 'Pending',
-      });
-    });
-
-    await Claim.insertMany(claims);
-    res.status(201).json({ message: 'Claims generated successfully' });
+    const amount = Number(process.env.CLAIM_AMOUNT_PER_SESSION) || 500;
+    const existing = new Set((await Claim.find({ claimId: { $in: inRange.map((d) => `INV-${d._id}`) } }, 'claimId').lean()).map((c) => c.claimId));
+    const toCreate = inRange
+      .filter((d) => !existing.has(`INV-${d._id}`))
+      .map((d) => ({ claimId: `INV-${d._id}`, facultyId: d.facultyId, facultyName: d.facultyName, dutyType: 'Invigilation', amount, status: 'Pending' }));
+    if (toCreate.length) await Claim.insertMany(toCreate, { ordered: false });
+    res.status(201).json({ message: `Generated ${toCreate.length} claim(s)`, created: toCreate.length, alreadyExisting: existing.size });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -128,8 +107,9 @@ exports.generateClaimsFromDuties =  async (req, res) => {
 
 exports.getAllClaimsByFaculty = async (req, res) => {
   try {
-    const claims = await Claim.find({ employeeId: req.params.employeeId })
-      .sort({ claimDate: -1 });
+    // The route param is called employeeId, but claims are stored by facultyId
+    const claims = await Claim.find({ facultyId: req.params.employeeId })
+      .sort({ createdAt: -1 });
     res.json(claims);
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -205,49 +185,69 @@ exports.getForwardedAdvanceLetters = async (req, res) => {
     }
 }
 
+/** All claims a faculty (or everyone) is due, with saved amounts/status/requests overlaid. */
+async function buildClaimList(facultyId = null) {
+  const byFaculty = facultyId ? { facultyId } : {};
+  const [qpSetters, completedDuties, arrearQPs] = await Promise.all([
+    AssignedQPSetter.find(byFaculty).lean(),
+    CompletedDuty.find({ ...byFaculty, status: 'completed' }).lean(),
+    QPOrder.find({ ...byFaculty, type: 'arrear' }).lean(),
+  ]);
+  const derived = [
+    ...qpSetters.map((d) => ({ claimId: `QP-${d._id}`, facultyId: d.facultyId, facultyName: d.facultyName, dutyType: 'QP Setting', amount: null, status: 'Pending' })),
+    ...completedDuties.map((d) => ({ claimId: `INV-${d._id}`, facultyId: d.facultyId, facultyName: d.facultyName, dutyType: 'Invigilation', amount: null, status: 'Pending' })),
+    ...arrearQPs.map((d) => ({ claimId: `EV-${d._id}`, facultyId: d.facultyId, facultyName: d.facultyName, dutyType: 'Evaluation (Arrear)', amount: null, status: 'Pending' })),
+  ];
+  // Saved claims overlay sign-offs, amounts and release requests (they used to be lost on reload)
+  const saved = await Claim.find({ claimId: { $in: derived.map((c) => c.claimId) } }).lean();
+  const savedById = new Map(saved.map((c) => [c.claimId, c]));
+  return derived.map((c) => {
+    const s = savedById.get(c.claimId);
+    return s ? { ...c, amount: s.amount || c.amount, status: s.status, releaseRequestedAt: s.releaseRequestedAt || null } : c;
+  });
+}
+
 exports.getAllTypesOfClaims = async (req, res) => {
   try {
-    // QP Setting claims
-    const qpSetters = await AssignedQPSetter.find({});
-    const qpSetterClaims = qpSetters.map(d => ({
-      claimId: `QP-${d._id}`,
-      facultyId: d.facultyId,
-      facultyName: d.facultyName,
-      dutyType: 'QP Setting',
-      amount: null,
-      status: 'Pending',
-    }));
-
-    // Invigilation claims
-    const completedDuties = await CompletedDuty.find({ status: 'completed' });
-    const invigilationClaims = completedDuties.map(d => ({
-      claimId: `INV-${d._id}`,
-      facultyId: d.facultyId,
-      facultyName: d.facultyName,
-      dutyType: 'Invigilation',
-      amount: null,
-      status: 'Pending',
-    }));
-
-    // Evaluation (Arrear) claims
-    const arrearQPs = await QPOrder.find({ type: 'arrear' });
-    const evaluationClaims = arrearQPs.map(d => ({
-      claimId: `EV-${d._id}`,
-      facultyId: d.facultyId,
-      facultyName: d.facultyName,
-      dutyType: 'Evaluation (Arrear)',
-      amount: null,
-      status: 'Pending',
-    }));
-
-    // Merge all
-    const allClaims = [...qpSetterClaims, ...invigilationClaims, ...evaluationClaims];
-    res.json(allClaims);
+    res.json(await buildClaimList());
   } catch (error) {
     console.error('Error fetching all claims:', error);
     res.status(500).json({ message: 'Server error while fetching all claims.' });
   }
 }
+
+// GET /api/claims/mine — the logged-in faculty's claims (Release Claim page)
+exports.getMyClaims = async (req, res) => {
+  try {
+    const me = req.faculty?.facultyId || req.user.userId;
+    res.json(await buildClaimList(me));
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+// POST /api/claims/request-release — faculty asks for their pending claims to be released
+exports.requestRelease = async (req, res) => {
+  try {
+    const me = req.faculty?.facultyId || req.user.userId;
+    const mine = (await buildClaimList(me)).filter((c) => c.status === 'Pending' && !c.releaseRequestedAt);
+    if (!mine.length) return res.status(400).json({ message: 'You have no pending claims to request.' });
+    const now = new Date();
+    await Claim.bulkWrite(mine.map((c) => ({
+      updateOne: {
+        filter: { claimId: c.claimId },
+        update: {
+          $set: { releaseRequestedAt: now },
+          $setOnInsert: { claimId: c.claimId, facultyId: c.facultyId, facultyName: c.facultyName, dutyType: c.dutyType, status: 'Pending', amount: 0 },
+        },
+        upsert: true,
+      },
+    })), { ordered: false });
+    res.json({ message: `Release requested for ${mine.length} claim(s). The coordinator will sign them off.`, requested: mine.length });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
 
 exports.patchClaim = async (req, res) => {
   try {
@@ -290,3 +290,31 @@ exports.getAdvanceClaimAmount = async (req, res) => {
     res.status(500).json({ message: 'Server error fetching advance claim.' });
   }
 }
+
+
+/**
+ * PATCH /api/claims/hod-decision/:claimId { decision: 'Approved' | 'Not Approved' }
+ * HoD's final sign-off on a claim the coordinator has already signed off.
+ */
+exports.hodDecision = async (req, res) => {
+  try {
+    const { decision } = req.body || {};
+    if (!['Approved', 'Not Approved'].includes(decision)) {
+      return res.status(400).json({ message: "decision must be 'Approved' or 'Not Approved'" });
+    }
+    // Conditional update: two simultaneous decisions can't both win
+    const claim = await Claim.findOneAndUpdate(
+      { claimId: String(req.params.claimId), status: 'Signed Off' },
+      { $set: { status: decision } },
+      { new: true },
+    );
+    if (!claim) {
+      const exists = await Claim.findOne({ claimId: String(req.params.claimId) }, 'status').lean();
+      if (!exists) return res.status(404).json({ message: 'Claim not found' });
+      return res.status(409).json({ message: `Claim is ${exists.status}; only claims signed off by the coordinator can be decided.` });
+    }
+    return res.json(claim);
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+};

@@ -30,7 +30,7 @@ export default function RoomDesignerLayout() {
       <RoomDesignerHistoryBar />
       <RoomDesignerFeedback />
 
-      <div className="flex gap-4 print:block">
+      <div className="flex gap-4 print:block min-w-0 overflow-x-auto">
         <RoomDesignerLeftSidebar />
         <RoomDesignerCanvas />
         <RoomDesignerRightSidebar />

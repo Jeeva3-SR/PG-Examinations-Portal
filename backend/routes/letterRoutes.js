@@ -5,7 +5,7 @@ const { requireRole } = require('../middleware/roles');
 const ctrl = require('../controllers/letterController');
 
 // Get data for the advance claim letter and save it
-router.get('/advance-claim', auth, ctrl.getAdvanceClaim);
+router.get('/advance-claim', requireRole('coordinator', 'hod'), ctrl.getAdvanceClaim);
 
 // Forward the advance requisition letter
 router.post('/advance-requisition/forward', requireRole('coordinator'), ctrl.forwardAdvanceRequisition);

@@ -172,6 +172,7 @@ const AcoeLetters = ({ readOnly = false }) => {
         {history.length === 0 ? (
           <p className="text-sm text-slate-500">None yet.</p>
         ) : (
+          <div className="overflow-x-auto">
           <table className="min-w-full text-sm">
             <thead>
               <tr className="text-left text-slate-500">
@@ -191,6 +192,7 @@ const AcoeLetters = ({ readOnly = false }) => {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </div>
     </div>

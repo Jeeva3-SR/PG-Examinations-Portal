@@ -27,6 +27,7 @@ exports.setupAdmin = asyncHandler(async (req, res) => {
 exports.login = asyncHandler(async (req, res) => {
   const { email, password } = req.body;
   if (!email || !password) throw new AppError('Email and password are required', 400);
+  if (typeof email !== 'string' || typeof password !== 'string') throw new AppError('Email and password must be text', 400);
 
   const normalizedEmail = normalizeEmail(email);
   const normalizedPassword = typeof password === 'string' ? password.trim() : password;
@@ -49,31 +50,56 @@ exports.login = asyncHandler(async (req, res) => {
 });
 
 exports.register = asyncHandler(async (req, res) => {
-  const { name, email, password } = req.body;
+  const { name, email } = req.body;
+  // Passwords are trimmed everywhere (login trims), so a trailing space can't lock the user out
+  const password = typeof req.body.password === 'string' ? req.body.password.trim() : req.body.password;
   if (!name || !email || !password) throw new AppError('Name, email, and password are required.', 400);
+  if (typeof name !== 'string' || typeof email !== 'string' || typeof password !== 'string') throw new AppError('Invalid registration details.', 400);
+  if (password.length < 6) throw new AppError('Password must be at least 6 characters.', 400);
 
   const normalizedEmail = normalizeEmail(email);
-  const userId = req.body.userId || `FAC-${Date.now()}`;
+  const userId = String(req.body.userId || `FAC-${Date.now()}`).trim();
 
   const existingUser = await User.findOne({ $or: [{ userId }, { email: normalizedEmail }] });
   if (existingUser) throw new AppError('User with this email already exists.', 400);
 
+  // A faculty profile created by the admin (possibly with roles) can only be claimed
+  // by someone registering with the same email — otherwise anyone could take it over.
+  const existingProfile = await Faculty.findOne({ facultyId: userId });
+  if (existingProfile && existingProfile.email && normalizeEmail(existingProfile.email) !== normalizedEmail) {
+    throw new AppError('A faculty profile with this ID already exists. Register with the email on that profile or contact the admin.', 409);
+  }
+
+  // Emails aren't verified, so a profile the admin already gave Coordinator/HoD powers
+  // is only activated after the admin approves the new login (no silent takeover).
+  const elevated = Boolean(existingProfile && (existingProfile.roles || []).some((r) => r === 'coordinator' || r === 'hod'));
+
   // Registration profile remains strictly locked into the 'faculty' paradigm
   const user = new User({
-    userId, name, email: normalizedEmail, password, role: 'faculty', isActive: true,
+    userId, name, email: normalizedEmail, password, role: 'faculty', isActive: !elevated,
     department: req.body.department, employeeId: req.body.employeeId,
     bankAccount: req.body.bankAccount, ifscCode: req.body.ifscCode
   });
 
   await user.save();
 
-  await Faculty.findOneAndUpdate(
-    { facultyId: userId },
-    { facultyId: userId, name, email: normalizedEmail, department: req.body.department, employeeId: req.body.employeeId },
-    { upsert: true, new: true }
-  );
+  if (existingProfile) {
+    // Link the account to the existing profile without overwriting what the admin set up
+    await Faculty.updateOne({ facultyId: userId }, { $set: { email: normalizedEmail } });
+  } else {
+    await Faculty.findOneAndUpdate(
+      { facultyId: userId },
+      { facultyId: userId, name, email: normalizedEmail, department: req.body.department, employeeId: req.body.employeeId, roles: ['faculty'] },
+      { upsert: true, new: true }
+    );
+  }
 
-  res.status(201).json({ message: 'Registration successful. You can now log in.' });
+  res.status(201).json({
+    message: elevated
+      ? 'Registration received. This profile has Coordinator/HoD access, so the admin must activate your login before you can sign in.'
+      : 'Registration successful. You can now log in.',
+    pendingApproval: elevated,
+  });
 });
 
 exports.getProfile = asyncHandler(async (req, res) => {
@@ -82,7 +108,8 @@ exports.getProfile = asyncHandler(async (req, res) => {
 
 exports.updateProfile = asyncHandler(async (req, res) => {
   const updates = Object.keys(req.body);
-  const allowedUpdates = ['name', 'password', 'bankAccount', 'ifscCode'];
+  // Password changes go through /api/users/me/change-password (needs the current password)
+  const allowedUpdates = ['name', 'bankAccount', 'ifscCode'];
   const isValidOperation = updates.every(update => allowedUpdates.includes(update));
 
   if (!isValidOperation) throw new AppError('Invalid updates', 400);
@@ -95,7 +122,7 @@ exports.updateProfile = asyncHandler(async (req, res) => {
 
 exports.getAllUsers = asyncHandler(async (req, res) => {
   // Filters list to display only faculty and admin fields for data safety
-  const users = await User.find({ role: { $in: ['faculty', 'admin'] } }, '-password');
+  const users = await User.find({ role: { $in: ['faculty', 'admin'] } }, '-password -resetPasswordToken -resetPasswordExpires');
   res.json(users);
 });
 
@@ -106,6 +133,8 @@ exports.changeUserStatus = asyncHandler(async (req, res) => {
 
   user.isActive = req.body.isActive;
   await user.save();
+  // Keep the faculty profile in step (auto-assign and other lists use it)
+  await Faculty.updateOne({ facultyId: user.userId }, { $set: { isActive: req.body.isActive } });
 
   res.json({ message: 'User status updated successfully', user: { id: user._id, name: user.name, email: user.email, role: user.role, isActive: user.isActive } });
 });
@@ -143,8 +172,9 @@ exports.forgotPassword = asyncHandler(async (req, res) => {
 
 exports.resetPassword = asyncHandler(async (req, res) => {
   const { token } = req.params;
-  const { password } = req.body;
+  const password = typeof req.body.password === 'string' ? req.body.password.trim() : '';
   if (!password) throw new AppError('New password is required', 400);
+  if (password.length < 6) throw new AppError('Password must be at least 6 characters.', 400);
 
   const user = await User.findOne({
     resetPasswordToken: token,
@@ -152,6 +182,7 @@ exports.resetPassword = asyncHandler(async (req, res) => {
   });
 
   if (!user) throw new AppError('Password reset token is invalid or has expired.', 400);
+  if (user.isActive === false) throw new AppError('This account has been deactivated.', 403);
 
   user.password = password;
   user.resetPasswordToken = undefined;

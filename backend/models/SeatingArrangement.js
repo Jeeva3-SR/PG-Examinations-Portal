@@ -25,6 +25,8 @@ const seatingArrangementSchema = new mongoose.Schema({
     default: ''
   },
   strategy: { type: String, default: 'round-robin' },
+  // Set when the room's layout changes after this plan was made (seats may no longer exist)
+  needsRegeneration: { type: Boolean, default: false },
   // Item 9: 'Regular' / 'Arrear' / 'Mixed'
   candidateType: { type: String, default: 'Mixed' },
   // Item 16: name of the coordinator who generated it, printed on the PDF

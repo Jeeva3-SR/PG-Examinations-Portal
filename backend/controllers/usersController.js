@@ -3,7 +3,7 @@ const bcrypt = require('bcryptjs');
 
 exports.getAllUsers = async (req, res) => {
   try {
-    const users = await User.find({}, '-password').sort({ name: 1 });
+    const users = await User.find({}, '-password -resetPasswordToken -resetPasswordExpires').sort({ name: 1 });
     res.json(users);
   } catch (error) {
     res.status(500).json({ error: 'Server error' });
@@ -33,12 +33,13 @@ exports.changeOwnPassword = async (req, res) => {
   const { currentPassword, newPassword } = req.body;
   try {
     if (!currentPassword || !newPassword) return res.status(400).json({ error: 'Current and new password are required' });
-    if (String(newPassword).length < 6) return res.status(400).json({ error: 'New password must be at least 6 characters' });
+    if (String(newPassword).trim().length < 6) return res.status(400).json({ error: 'New password must be at least 6 characters' });
     const user = await User.findById(req.user._id);
     if (!user) return res.status(404).json({ error: 'User not found' });
-    const isMatch = await bcrypt.compare(currentPassword, user.password);
+    const isMatch = await bcrypt.compare(String(currentPassword).trim(), user.password);
     if (!isMatch) return res.status(400).json({ error: 'Current password is incorrect' });
-    user.password = await bcrypt.hash(newPassword, 10);
+    // The User model hashes on save — hashing here too stored a double hash (locked users out)
+    user.password = String(newPassword).trim();
     await user.save();
     res.json({ message: 'Password updated successfully' });
   } catch (err) {

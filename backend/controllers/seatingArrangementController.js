@@ -7,6 +7,8 @@ const { allocateAcrossRooms, capacityFor, normalizeStrategy, STRATEGIES, buildSe
 const { getUtcDayBounds } = require('../utils/examHelpers');
 const { getRoomAvailability } = require('../utils/roomBooking');
 const { describeActor } = require('../middleware/roles');
+const { withLock } = require('../utils/locks');
+const { formatDateKey } = require('../utils/examHelpers');
 
 const STUDENT_FILES = [
   { status: 'cegRegularStatus', key: 'cegRegularKey', label: 'CEG Regular', type: 'Regular' },
@@ -145,10 +147,19 @@ exports.getRoomSummary = async (req, res) => {
  * body: { entryId, rooms: [{name, capacity}], strategy, candidateMode: 'mixed'|'separate', skipUnavailable }
  */
 exports.generateFromExcel = async (req, res) => {
-  const { entryId, rooms, strategy, seatStrategy, candidateMode = 'mixed', skipUnavailable = true } = req.body;
+  const { entryId, rooms } = req.body;
   if (!entryId || !Array.isArray(rooms) || !rooms.length) {
     return res.status(400).json({ error: 'entryId and rooms array are required' });
   }
+  if (!/^[a-f\d]{24}$/i.test(String(entryId))) return res.status(400).json({ error: 'Invalid entryId' });
+  const entry = await StudentInput.findById(entryId, 'date session').lean().catch(() => null);
+  if (!entry) return res.status(404).json({ error: 'Entry not found' });
+  // One generation per exam slot at a time: plans in the same slot share rooms
+  return withLock(`seating|${formatDateKey(entry.date)}|${entry.session}`, () => generateFromExcelLocked(req, res));
+};
+
+async function generateFromExcelLocked(req, res) {
+  const { entryId, rooms, strategy, seatStrategy, candidateMode = 'mixed', skipUnavailable = true } = req.body;
   const chosenStrategy = normalizeStrategy(strategy || seatStrategy);
   try {
     const entry = await StudentInput.findById(entryId);
@@ -250,7 +261,7 @@ exports.generateFromExcel = async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: 'Failed to generate seating plan', details: err.message });
   }
-};
+}
 
 exports.getByEntry = async (req, res) => {
   try {
@@ -379,7 +390,14 @@ exports.getRoomMap = async (req, res) => {
       });
     }
 
+    // Students whose seat isn't in the current layout (layout changed after seating)
+    const shownRegNos = new Set(seats.filter((s) => s.occupant).map((s) => s.occupant.regNo));
+    const orphanedStudents = arrangements.flatMap((a) => a.students
+      .filter((s) => !shownRegNos.has(s.regNo))
+      .map((s) => ({ regNo: s.regNo, studentName: s.studentName, courseCode: s.courseCode, oldSeat: s.seatNo })));
+
     res.json({
+      orphanedStudents,
       room: { roomNumber: roomDoc.roomNumber, floor: roomDoc.floor, capacity: roomDoc.calculatedCapacity || roomDoc.capacity, hasLayout: elements.length > 0 },
       seats,
       totals: {
@@ -387,7 +405,8 @@ exports.getRoomMap = async (req, res) => {
         occupied: seats.filter((s) => s.status === 'occupied').length,
         free: seats.filter((s) => s.status === 'free').length,
       },
-      courses: arrangements.map((a) => ({ arrangementId: a._id, courseCode: a.courseCode, count: a.students.length, candidateType: a.candidateType })),
+      courses: arrangements.map((a) => ({ arrangementId: a._id, courseCode: a.courseCode, count: a.students.length, candidateType: a.candidateType, needsRegeneration: !!a.needsRegeneration })),
+      needsRegeneration: arrangements.some((a) => a.needsRegeneration),
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -400,6 +419,13 @@ exports.getRoomMap = async (req, res) => {
  * Moves a student to a free seat, or swaps with the student already sitting there.
  */
 exports.moveSeat = async (req, res) => {
+  const { date, session } = req.body;
+  if (!date || !session) return res.status(400).json({ error: 'date, session, room, regNo and a target seat are required' });
+  if (Number.isNaN(new Date(date).getTime())) return res.status(400).json({ error: 'Invalid date' });
+  return withLock(`seating|${formatDateKey(date)}|${session}`, () => moveSeatLocked(req, res));
+};
+
+async function moveSeatLocked(req, res) {
   const { date, session, room, regNo, targetSeatId, targetLabel } = req.body;
   if (!date || !session || !room || !regNo || (!targetSeatId && !targetLabel)) {
     return res.status(400).json({ error: 'date, session, room, regNo and a target seat are required' });
@@ -451,4 +477,4 @@ exports.moveSeat = async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
-};
+}

@@ -149,6 +149,15 @@ const SeatMap = () => {
             ))}
           </div>
 
+          {(map.needsRegeneration || map.orphanedStudents?.length > 0) && (
+            <div className="p-2 bg-amber-50 border border-amber-200 rounded text-sm text-amber-800">
+              This room's layout changed after the seating plan was made. Regenerate the seating plan for this exam.
+              {map.orphanedStudents?.length > 0 && (
+                <span> Students on seats that no longer exist: {map.orphanedStudents.map((s) => `${s.regNo} (was ${s.oldSeat})`).join(', ')}.</span>
+              )}
+            </div>
+          )}
+
           {selected && (
             <div className="p-2 bg-indigo-50 border border-indigo-200 rounded text-sm text-indigo-800">
               Moving <b>{selected.occupant.regNo}</b> ({selected.occupant.studentName}) from seat {selected.label}. Click a free seat to move, or a taken seat to swap.

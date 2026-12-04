@@ -30,7 +30,12 @@ function decideRanks(coordinators, preferredChiefId = null) {
  * Re-applies ranks to every coordinator in the database and records a
  * RoleHistory entry whenever someone's coordinator title changes.
  */
-async function rebalanceCoordinatorRanks({ preferredChiefId = null, actor = 'ADMIN' } = {}) {
+async function rebalanceCoordinatorRanks(options = {}) {
+  // Serialised: two simultaneous role changes could otherwise both open history rows
+  return require('./locks').withLock('coordinator-ranks', () => rebalanceLocked(options));
+}
+
+async function rebalanceLocked({ preferredChiefId = null, actor = 'ADMIN' } = {}) {
   const coordinators = await Faculty.find({ roles: 'coordinator' });
   // Non-coordinators must not keep a rank
   await Faculty.updateMany({ roles: { $ne: 'coordinator' }, coordinatorRank: { $ne: null } }, { $set: { coordinatorRank: null } });

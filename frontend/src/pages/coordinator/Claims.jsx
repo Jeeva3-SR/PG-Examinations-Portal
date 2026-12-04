@@ -175,7 +175,7 @@ const Claims = () => {
                           value={claim.dutyType}
                           onChange={e => handleChange(idx, 'dutyType', e.target.value)}
                           className="border rounded px-2 py-1"
-                          disabled={claim.status === 'Signed Off'}
+                          disabled={claim.status !== 'Pending'}
                         >
                           {dutyTypeOptions.map(opt => (
                             <option key={opt} value={opt}>{opt}</option>
@@ -189,14 +189,19 @@ const Claims = () => {
                           value={claim.amount}
                           onChange={e => handleChange(idx, 'amount', e.target.value)}
                           className="border rounded px-2 py-1 w-24"
-                          disabled={claim.status === 'Signed Off'}
+                          disabled={claim.status !== 'Pending'}
                         />
                       </td>
-                      <td className={`px-4 py-2 ${statusColor[claim.status]}`}>{claim.status}</td>
+                      <td className={`px-4 py-2 ${statusColor[claim.status] || ''}`}>
+                        {claim.status}
+                        {claim.status === 'Pending' && claim.releaseRequestedAt && (
+                          <span className="ml-2 text-xs px-2 py-0.5 rounded-full bg-blue-50 text-blue-700">release requested</span>
+                        )}
+                      </td>
                       <td className="px-4 py-2 flex gap-2">
                         <button
                           className="bg-blue-600 text-white px-3 py-1 rounded hover:bg-blue-700 disabled:opacity-50"
-                          disabled={claim.status === 'Signed Off' || !claim.amount || isNaN(claim.amount) || Number(claim.amount) < 0}
+                          disabled={claim.status !== 'Pending' || !claim.amount || isNaN(claim.amount) || Number(claim.amount) < 0}
                           onClick={() => handleSignOff(idx)}
                         >
                           Sign Off

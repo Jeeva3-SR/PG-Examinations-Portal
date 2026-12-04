@@ -65,7 +65,7 @@ const AdminLayout = () => {
                 <h1 className="text-sm font-black tracking-widest text-white uppercase">PG Examinations</h1>
                 <p className="text-[10px] text-indigo-300 font-bold tracking-wider uppercase mt-0.5">Admin Control Panel</p>
               </div>
-              <button className="lg:hidden p-1 rounded-lg text-slate-400 hover:text-white" onClick={() => setIsSidebarOpen(false)}>
+              <button className="lg:hidden p-1 rounded-lg text-slate-400 hover:text-white" aria-label="Close menu" onClick={() => setIsSidebarOpen(false)}>
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -110,6 +110,7 @@ const AdminLayout = () => {
         <header className="h-16 bg-white border-b border-slate-100 px-6 lg:px-8 flex items-center justify-between shrink-0">
           <div className="flex items-center space-x-4">
             <button 
+              aria-label={isSidebarOpen ? 'Close menu' : 'Open menu'}
               onClick={() => setIsSidebarOpen(!isSidebarOpen)}
               className="p-2 rounded-xl text-slate-600 hover:bg-slate-50 border border-slate-100 active:scale-95 transition-all"
             >
