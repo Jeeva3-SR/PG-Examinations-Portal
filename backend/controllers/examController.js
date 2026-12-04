@@ -15,7 +15,12 @@ const {
   normalizeDepartment,
   parseExamDate,
   enrichExam,
+  normalizeExamType,
+  buildExamKey,
 } = require('../utils/examHelpers');
+const Course = require('../models/Course');
+const { generateTimetable } = require('../utils/timetableGenerator');
+const combinedDb = require('../utils/combinedDb');
 const { notifyAssignedPeople } = require('../utils/examNotifications');
 const {
   getExamDeleteImpact,
@@ -107,12 +112,26 @@ exports.commitTimetableUpload = async (req, res) => {
       });
     }
 
-    const examsToInsert = normalizedExams.map((e) => ({ ...e, status: 'active' }));
-    await Exam.deleteMany({});
-    await Exam.insertMany(examsToInsert);
+    const mode = req.body.mode === 'append' ? 'append' : 'replace';
+    let examsToInsert = normalizedExams.map((e) => ({ ...e, status: 'active' }));
+    let skipped = [];
+
+    if (mode === 'append') {
+      // Item 8: add generated exams for existing courses without wiping the timetable
+      const existing = await Exam.find({ status: { $ne: 'cancelled' } }, 'date session courseCode department examType').lean();
+      const existingKeys = new Set(existing.map((e) => buildExamKey(e.date, e.session, e.courseCode, e.department, e.examType)));
+      skipped = examsToInsert.filter((e) => existingKeys.has(buildExamKey(e.date, e.session, e.courseCode, e.department, e.examType)));
+      examsToInsert = examsToInsert.filter((e) => !existingKeys.has(buildExamKey(e.date, e.session, e.courseCode, e.department, e.examType)));
+    } else {
+      await Exam.deleteMany({});
+    }
+
+    if (examsToInsert.length) await Exam.insertMany(examsToInsert);
     res.json({
-      message: 'Timetable committed successfully',
+      message: mode === 'append' ? 'Exams added to the timetable' : 'Timetable committed successfully',
+      mode,
       count: examsToInsert.length,
+      skippedExisting: skipped.length,
     });
   } catch (err) {
     if (err.code === 11000) {
@@ -210,8 +229,9 @@ exports.getExamsByRange = async (req, res) => {
 };
 
 exports.addExam = async (req, res) => {
-  const { date, session, courseCode, courseName, specialization, department } = req.body;
+  const { date, session, courseCode, courseName, specialization, department, examType } = req.body;
   const normalizedDepartment = normalizeDepartment(department);
+  const normalizedType = normalizeExamType(examType);
 
   if (!date || !session || !courseCode || !courseName || !specialization || !normalizedDepartment) {
     return res.status(400).json({ message: 'All fields including department are required' });
@@ -222,6 +242,7 @@ exports.addExam = async (req, res) => {
     session,
     courseCode,
     department: normalizedDepartment,
+    examType: normalizedType,
   });
   if (duplicate) {
     return res.status(409).json({ message: DUPLICATE_MESSAGE });
@@ -238,6 +259,8 @@ exports.addExam = async (req, res) => {
     courseName: courseName.trim(),
     specialization: specialization.trim(),
     department: normalizedDepartment,
+    examType: normalizedType,
+    source: 'manual',
     status: 'active',
   });
 
@@ -287,7 +310,9 @@ exports.updateExam = async (req, res) => {
       day,
       rescheduleType,
       rescheduleReason,
+      examType,
     } = req.body;
+    const newExamType = normalizeExamType(examType || examDoc.examType);
 
     const newDate = date ? parseExamDate(date) : examDoc.date;
     const newSessionSlot = session || examDoc.session;
@@ -313,6 +338,7 @@ exports.updateExam = async (req, res) => {
       session: newSessionSlot,
       courseCode: newCourseCode,
       department: newDepartment,
+      examType: newExamType,
       excludeId: examDoc._id,
     });
     if (duplicate) {
@@ -326,6 +352,7 @@ exports.updateExam = async (req, res) => {
       examDoc.rescheduledAt = new Date();
     }
 
+    examDoc.examType = newExamType;
     examDoc.date = newDate;
     examDoc.session = newSessionSlot;
     examDoc.courseCode = newCourseCode;
@@ -447,5 +474,96 @@ exports.getExamCount = async (req, res) => {
     res.json({ examCount });
   } catch (error) {
     res.status(500).json({ message: 'Server error fetching exam count.' });
+  }
+};
+
+/**
+ * POST /api/exams/auto-generate  (items 6 & 8)
+ * Builds an editable timetable preview from the course list. Nothing is saved:
+ * the coordinator edits the preview and commits it through /upload/commit
+ * (mode "append" keeps already-scheduled exams).
+ *
+ * body: {
+ *   startDate, endDate?, sessions?: ['FN','AN'], holidays?: [date], excludeSaturdays?, minGapDays?,
+ *   maxStudentsPerSlot?, examTypes?: ['Regular','Arrear'], courseCodes?: [..],
+ *   courseSource?: 'local' | 'combined', onlyUnscheduled?: true, defaultDepartment?, arrearWithRegular?
+ * }
+ */
+exports.autoGenerateTimetable = async (req, res) => {
+  try {
+    const {
+      courseSource = 'local',
+      courseCodes,
+      examTypes = ['Regular', 'Arrear'],
+      onlyUnscheduled = true,
+      defaultDepartment = '',
+    } = req.body;
+
+    let courses;
+    if (courseSource === 'combined') {
+      courses = await combinedDb.fetchCombinedCourses();
+    } else {
+      courses = await Course.find().lean();
+    }
+
+    const wantedTypes = new Set((examTypes || []).map(normalizeExamType));
+    // A course row is either Regular or Arrear (courseCode is unique). This option adds an
+    // Arrear paper for every Regular course, placed in the same slot as the regular paper.
+    if (req.body.addArrearForRegular) {
+      const arrearCodes = new Set(courses.filter((c) => normalizeExamType(c.type) === 'Arrear').map((c) => c.courseCode));
+      courses = [...courses, ...courses
+        .filter((c) => normalizeExamType(c.type) === 'Regular' && !arrearCodes.has(c.courseCode))
+        .map((c) => ({ ...c, type: 'Arrear', studentCount: 0 }))];
+      wantedTypes.add('Arrear');
+    }
+    let candidates = courses.map((c) => ({
+      courseCode: c.courseCode,
+      courseName: c.courseName,
+      specialization: c.specialization,
+      department: c.department || defaultDepartment,
+      semester: c.semester,
+      studentCount: c.studentCount,
+      examType: normalizeExamType(c.type),
+    })).filter((c) => wantedTypes.has(c.examType));
+
+    if (Array.isArray(courseCodes) && courseCodes.length) {
+      const wanted = new Set(courseCodes.map((code) => String(code).trim().toUpperCase()));
+      candidates = candidates.filter((c) => wanted.has(String(c.courseCode).toUpperCase()));
+    }
+
+    const existingExams = await Exam.find({ status: { $ne: 'cancelled' } }).lean();
+    let alreadyScheduled = [];
+    if (onlyUnscheduled) {
+      const scheduled = new Set(existingExams.map((e) => `${e.courseCode}|${e.examType || 'Regular'}`));
+      alreadyScheduled = candidates.filter((c) => scheduled.has(`${String(c.courseCode).toUpperCase()}|${c.examType}`));
+      candidates = candidates.filter((c) => !scheduled.has(`${String(c.courseCode).toUpperCase()}|${c.examType}`));
+    }
+
+    if (!candidates.length) {
+      return res.status(400).json({
+        error: alreadyScheduled.length
+          ? 'Every selected course already has an exam in the timetable.'
+          : 'No courses found to schedule. Add courses (or sync from the timetable module) first.',
+        alreadyScheduled: alreadyScheduled.map((c) => c.courseCode),
+      });
+    }
+
+    const result = generateTimetable(candidates, {
+      ...req.body,
+      defaultDepartment,
+      existingExams: onlyUnscheduled ? existingExams : [],
+    });
+
+    return res.json({
+      sessions: result.exams,
+      count: result.exams.length,
+      unscheduled: result.unscheduled,
+      alreadyScheduled: alreadyScheduled.map((c) => c.courseCode),
+      slotsConsidered: result.slotsConsidered,
+      sourceType: courseSource === 'combined' ? 'timetable module (combined DB)' : 'course list',
+      commitMode: onlyUnscheduled ? 'append' : 'replace',
+    });
+  } catch (error) {
+    return res.status(error.statusCode || 400).json({ error: error.message });
   }
 };

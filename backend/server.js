@@ -35,6 +35,7 @@ app.use('/api/users', require('./routes/usersRoutes'));
 app.use('/api/bank-accounts', require('./routes/bankAccountRoutes'));
 app.use('/api/subject-assignments', require('./routes/subjectAssignmentRoutes'));
 app.use('/api/rooms', require('./routes/roomRoutes'));
+app.use('/api/acoe-letters', require('./routes/acoeLetterRoutes'));
 app.use('/api', require('./routes/authRoutes'));
 // Test route
 app.get('/api/test', (req, res) => {
@@ -96,7 +97,7 @@ app.use((req, res) => {
 
 // Connect to MongoDB
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/exam-management';
-mongoose.connect(MONGODB_URI)
+if (require.main === module) mongoose.connect(MONGODB_URI)
   .then(async () => {
     console.log('Connected to MongoDB');
     try {
@@ -148,6 +149,30 @@ mongoose.connect(MONGODB_URI)
           console.log(`[MIGRATION] Renamed session to exam in ${updateResult.modifiedCount} seatings documents.`);
         }
       }
+
+      // 4. Exam types: old unique index did not include examType, which blocks a
+      //    Regular and an Arrear paper of the same course in the same slot.
+      if (collectionNames.includes('exams') || collectionNames.includes('sessions')) {
+        const examsCol = db.collection('exams');
+        const indexes = await examsCol.indexes().catch(() => []);
+        if (indexes.some((idx) => idx.name === 'exam_unique_active_slot')) {
+          await examsCol.dropIndex('exam_unique_active_slot');
+          console.log('[MIGRATION] Dropped old exam_unique_active_slot index (examType now part of the key).');
+        }
+        const typed = await examsCol.updateMany({ examType: { $exists: false } }, { $set: { examType: 'Regular' } });
+        if (typed.modifiedCount > 0) console.log(`[MIGRATION] Set examType=Regular on ${typed.modifiedCount} exams.`);
+        await mongoose.model('Exam').syncIndexes().catch((e) => console.warn('[MIGRATION] Exam index sync:', e.message));
+      }
+
+      // 5. Coordinator ranks (3.1): if coordinators exist without a rank, the
+      //    earliest-assigned becomes chief and the rest assistants.
+      const Faculty = mongoose.model('Faculty');
+      const unranked = await Faculty.countDocuments({ roles: 'coordinator', coordinatorRank: { $in: [null] } });
+      if (unranked > 0) {
+        const { rebalanceCoordinatorRanks } = require('./utils/coordinatorRanks');
+        await rebalanceCoordinatorRanks();
+        console.log('[MIGRATION] Assigned chief/assistant coordinator ranks.');
+      }
     } catch (migErr) {
       console.error('[MIGRATION] Database migration error:', migErr);
     }
@@ -156,7 +181,7 @@ mongoose.connect(MONGODB_URI)
 
 // Start server
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
+if (require.main === module) app.listen(PORT, () => {
   console.log(`Server is running on port ${PORT}`);
   console.log('Available routes:');
   console.log('- GET /api/test');
@@ -166,4 +191,6 @@ app.listen(PORT, () => {
   console.log('- GET /api/student-inputs/specialization/:specialization');
   console.log('- PUT /api/student-inputs/:id');
   console.log('- DELETE /api/student-inputs/:id');
-}); 
+});
+
+module.exports = app;

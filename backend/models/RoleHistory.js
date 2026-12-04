@@ -15,7 +15,7 @@ const roleHistorySchema = new mongoose.Schema(
     role: {
       type: String,
       required: true,
-      enum: ['Faculty', 'Coordinator', 'HoD', 'Admin']
+      enum: ['Faculty', 'Coordinator', 'Assistant Coordinator', 'HoD', 'Admin']
     },
 
     startDate: {

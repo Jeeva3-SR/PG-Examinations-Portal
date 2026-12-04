@@ -1,6 +1,16 @@
 const Exam = require('../models/Exam');
 
-const DUPLICATE_MESSAGE = 'This exam entity is already present. Same date, session slot, department, and course code cannot be duplicated.';
+const DUPLICATE_MESSAGE = 'This exam entity is already present. Same date, session slot, department, course code and exam type cannot be duplicated.';
+
+const EXAM_TYPES = ['Regular', 'Arrear', 'Supplementary', 'Re-Exam'];
+
+function normalizeExamType(examType) {
+  const value = String(examType || '').trim().toLowerCase();
+  const match = EXAM_TYPES.find((type) => type.toLowerCase() === value);
+  if (match) return match;
+  if (value === 'reexam' || value === 're exam') return 'Re-Exam';
+  return 'Regular';
+}
 
 function formatDateKey(date) {
   const d = new Date(date);
@@ -25,8 +35,8 @@ function parseExamDate(dateInput) {
   return new Date(`${key}T00:00:00.000Z`);
 }
 
-function buildExamKey(date, session, courseCode, department) {
-  return `${formatDateKey(date)}|${session}|${String(courseCode).trim().toUpperCase()}|${normalizeDepartment(department)}`;
+function buildExamKey(date, session, courseCode, department, examType) {
+  return `${formatDateKey(date)}|${session}|${String(courseCode).trim().toUpperCase()}|${normalizeDepartment(department)}|${normalizeExamType(examType)}`;
 }
 
 function getTodayKey() {
@@ -46,7 +56,7 @@ function getExamDisplayStatus(exam) {
   return 'active';
 }
 
-async function findDuplicateExam({ date, session, courseCode, department, excludeId }) {
+async function findDuplicateExam({ date, session, courseCode, department, examType, excludeId }) {
   const { start, end } = getUtcDayBounds(date);
   const normalizedDepartment = normalizeDepartment(department);
   const query = {
@@ -56,6 +66,11 @@ async function findDuplicateExam({ date, session, courseCode, department, exclud
     department: normalizedDepartment,
     status: { $ne: 'cancelled' },
   };
+  const type = normalizeExamType(examType);
+  // Older records have no examType; treat them as Regular
+  query.$or = type === 'Regular'
+    ? [{ examType: 'Regular' }, { examType: { $exists: false } }]
+    : [{ examType: type }];
   if (excludeId) {
     query._id = { $ne: excludeId };
   }
@@ -71,7 +86,8 @@ function findDuplicatesInBatch(exams) {
       exam.date,
       exam.session,
       exam.courseCode,
-      exam.department
+      exam.department,
+      exam.examType
     );
     if (seen.has(key)) {
       duplicates.push(key);
@@ -94,12 +110,15 @@ function inferRescheduleType(oldDate, newDate) {
 function enrichExam(examDoc) {
   const exam = examDoc.toObject ? examDoc.toObject() : { ...examDoc };
   exam.department = normalizeDepartment(exam.department);
+  exam.examType = exam.examType || 'Regular';
   exam.displayStatus = getExamDisplayStatus(exam);
   return exam;
 }
 
 module.exports = {
   DUPLICATE_MESSAGE,
+  EXAM_TYPES,
+  normalizeExamType,
   formatDateKey,
   getUtcDayBounds,
   normalizeDepartment,

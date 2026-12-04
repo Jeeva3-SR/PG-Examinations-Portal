@@ -1,21 +1,22 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import api from '../../lib/api';
 import { useNavigate } from 'react-router-dom';
 import useAuthStore from '../../store/useAuthStore';
 
 const quickActions = [
-  { title: "Approve QP Order Letters", desc: "Review, sign off on, and dispatch official question paper compilation requests to assigned faculty panels.", icon: "📋", path: "/faculty/hod/approve-qporders" },
-  { title: "Department Sign-Off Terminal", desc: "Digitally sign off, validate, and close out exam registration lists and session packets.", icon: "✅", path: "/faculty/hod/signoff" },
+  { title: "Department Sign-Off Terminal", desc: "Digitally sign off, validate, and close out exam registration lists and exam packets.", icon: "✅", path: "/faculty/hod/signoff" },
+  { title: "Letters to ACoE", desc: "View the evaluation and invigilation letters the coordinators sent to the ACoE.", icon: "✉️", path: "/faculty/hod/acoe-letters" },
   { title: "All Faculties", desc: "View complete list of faculty members across the institution.", icon: "👨‍🏫", path: "/faculty/all-faculties" },
   { title: "All Subjects", desc: "Browse master list of all courses and subjects offered.", icon: "📖", path: "/faculty/all-subjects" },
   { title: "Reset Portal Password", desc: "Maintain and update your department's local secure authentication credentials.", icon: "🔑", path: "/faculty/hod/reset-password" },
 ];
 
-const analyticsMetrics = [
-  { label: "Consolidated Exams", value: "14", color: "text-indigo-600 bg-indigo-50 border-indigo-100", icon: "📊", path: "/faculty/hod/consolidated-exams" },
-  { label: "QP Setting Matrix", value: "08", color: "text-emerald-600 bg-emerald-50 border-emerald-100", icon: "👥", path: "/faculty/coordinator/assign-qpsetter" },
-  { label: "Pending Letters", value: "03", color: "text-amber-600 bg-amber-50 border-amber-100", icon: "📈", path: "/faculty/hod/letters" },
-  { label: "All Faculties", value: "-", color: "text-sky-600 bg-sky-50 border-sky-100", icon: "👨‍🏫", path: "/faculty/all-faculties" },
-  { label: "All Subjects", value: "-", color: "text-violet-600 bg-violet-50 border-violet-100", icon: "📖", path: "/faculty/all-subjects" },
+// Counts are loaded live (they used to be hard-coded numbers)
+const METRICS = [
+  { key: 'exams', label: "Scheduled Exams", color: "text-indigo-600 bg-indigo-50 border-indigo-100", icon: "📊", path: "/faculty/hod/consolidated-exams" },
+  { key: 'acoe', label: "Letters to ACoE", color: "text-emerald-600 bg-emerald-50 border-emerald-100", icon: "✉️", path: "/faculty/hod/acoe-letters" },
+  { key: 'faculty', label: "All Faculties", color: "text-sky-600 bg-sky-50 border-sky-100", icon: "👨‍🏫", path: "/faculty/all-faculties" },
+  { key: 'courses', label: "All Subjects", color: "text-violet-600 bg-violet-50 border-violet-100", icon: "📖", path: "/faculty/all-subjects" },
 ];
 
 const HODDashboard = () => {
@@ -23,6 +24,19 @@ const HODDashboard = () => {
   const user = useAuthStore((s) => s.user);
   const hodName = user?.name || 'Department Head';
   const deptName = user?.department || 'CSE Department';
+  const [counts, setCounts] = useState({});
+
+  useEffect(() => {
+    const load = (key, url, pick) => api.get(url)
+      .then((res) => setCounts((prev) => ({ ...prev, [key]: pick(res.data) })))
+      .catch(() => setCounts((prev) => ({ ...prev, [key]: '-' })));
+    load('exams', '/api/exams', (d) => (Array.isArray(d) ? d.filter((e) => e.status !== 'cancelled').length : '-'));
+    load('acoe', '/api/acoe-letters', (d) => (Array.isArray(d) ? d.length : '-'));
+    load('faculty', '/api/faculty', (d) => (Array.isArray(d) ? d.length : '-'));
+    load('courses', '/api/courses', (d) => (Array.isArray(d) ? d.length : '-'));
+  }, []);
+
+  const analyticsMetrics = METRICS.map((m) => ({ ...m, value: counts[m.key] ?? '…' }));
 
   return (
     <div className="space-y-8 animate-fadeIn text-left">

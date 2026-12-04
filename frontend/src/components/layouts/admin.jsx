@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import useAuthStore from '../../store/useAuthStore';
 import { 
@@ -25,7 +25,13 @@ const AdminLayout = () => {
   const logout = useAuthStore((s) => s.logout);
   const user = useAuthStore((s) => s.user);
   
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  // Open by default on desktop, closed on phones (it overlays the page there)
+  const [isSidebarOpen, setIsSidebarOpen] = useState(() => typeof window === 'undefined' || window.innerWidth >= 1024);
+
+  // On phones, close the menu after navigating so the new page is visible
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) setIsSidebarOpen(false);
+  }, [location.pathname]);
 
   const handleSignOut = () => {
     logout();
@@ -36,10 +42,11 @@ const AdminLayout = () => {
     <div className="flex h-screen w-screen overflow-hidden bg-slate-50 font-sans">
       
       {/* Mobile Sidebar Overlay */}
-      {!isSidebarOpen && (
-        <div 
+      {/* Dark backdrop behind the open menu on phones; tapping it closes the menu */}
+      {isSidebarOpen && (
+        <div
           className="fixed inset-0 bg-black/40 z-40 lg:hidden transition-opacity duration-300"
-          onClick={() => setIsSidebarOpen(true)}
+          onClick={() => setIsSidebarOpen(false)}
         />
       )}
 

@@ -1,8 +1,15 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import api from '../lib/api';
 
 const ACCEPTED_EXTENSIONS = ['xlsx', 'xls', 'csv'];
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
+const EXAM_TYPES = ['Regular', 'Arrear', 'Supplementary', 'Re-Exam'];
+
+const todayPlus = (days) => {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return d.toISOString().slice(0, 10);
+};
 
 const emptyExam = () => ({
   date: '',
@@ -12,6 +19,8 @@ const emptyExam = () => ({
   courseName: '',
   specialization: '',
   department: '',
+  examType: 'Regular',
+  source: 'manual',
   needsReview: true,
 });
 
@@ -32,6 +41,88 @@ const TimetableUpload = ({ onUploadSuccess, departmentOptions = [] }) => {
   const [extractedCourses, setExtractedCourses] = useState([]);
   const [sourceType, setSourceType] = useState('');
   const fileInputRef = useRef(null);
+  // 'replace' wipes the timetable on commit; 'append' only adds (items 6 & 8)
+  const [commitMode, setCommitMode] = useState('replace');
+  const [mode, setMode] = useState('upload'); // 'upload' | 'auto'
+  const [generating, setGenerating] = useState(false);
+  const [unscheduled, setUnscheduled] = useState([]);
+  const [combinedStatus, setCombinedStatus] = useState(null);
+  const [syncing, setSyncing] = useState(false);
+  const [autoOptions, setAutoOptions] = useState({
+    startDate: todayPlus(7),
+    endDate: todayPlus(28),
+    sessions: ['FN', 'AN'],
+    excludeSaturdays: false,
+    holidays: '',
+    minGapDays: 1,
+    maxStudentsPerSlot: '',
+    examTypes: ['Regular', 'Arrear'],
+    courseSource: 'local',
+    onlyUnscheduled: true,
+    defaultDepartment: departmentOptions[0] || '',
+    arrearWithRegular: true,
+    addArrearForRegular: false,
+  });
+
+  useEffect(() => {
+    if (mode !== 'auto' || combinedStatus) return;
+    api.get('/api/courses/combined/status')
+      .then((res) => setCombinedStatus(res.data))
+      .catch(() => setCombinedStatus({ configured: false }));
+  }, [mode, combinedStatus]);
+
+  const setAuto = (field, value) => setAutoOptions((prev) => ({ ...prev, [field]: value }));
+  const toggleInList = (field, value) => setAutoOptions((prev) => ({
+    ...prev,
+    [field]: prev[field].includes(value) ? prev[field].filter((v) => v !== value) : [...prev[field], value],
+  }));
+
+  const handleSyncCombined = async () => {
+    setSyncing(true);
+    setError('');
+    setSuccess('');
+    try {
+      const res = await api.post('/api/courses/sync-combined');
+      setSuccess(`${res.data.message}: ${res.data.inserted} new, ${res.data.updated} updated.`);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not sync courses from the timetable module.');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const handleAutoGenerate = async (e) => {
+    e.preventDefault();
+    setGenerating(true);
+    setError('');
+    setSuccess('');
+    resetPreview();
+    setUnscheduled([]);
+    try {
+      const payload = {
+        ...autoOptions,
+        holidays: autoOptions.holidays.split(/[\s,]+/).filter(Boolean),
+        minGapDays: Number(autoOptions.minGapDays) || 1,
+        maxStudentsPerSlot: Number(autoOptions.maxStudentsPerSlot) || 0,
+      };
+      const res = await api.post('/api/exams/auto-generate', payload);
+      const exams = (res.data.sessions || []).map((exam) => ({
+        ...exam,
+        date: toDateInputValue(exam.date),
+        needsReview: exam.needsReview || !exam.courseCode || !exam.courseName || !exam.department,
+      }));
+      setPreviewExams(exams);
+      setSourceType(res.data.sourceType || 'course list');
+      setCommitMode(res.data.commitMode || 'append');
+      setUnscheduled(res.data.unscheduled || []);
+      const already = res.data.alreadyScheduled?.length ? ` ${res.data.alreadyScheduled.length} course(s) were already scheduled and left alone.` : '';
+      setSuccess(`Generated ${res.data.count} exam(s) from the ${res.data.sourceType}.${already} Review and edit below, then commit.`);
+    } catch (err) {
+      setError(err.response?.data?.error || 'Could not generate a timetable.');
+    } finally {
+      setGenerating(false);
+    }
+  };
 
   const resetPreview = () => {
     setPreviewExams([]);
@@ -108,9 +199,12 @@ const TimetableUpload = ({ onUploadSuccess, departmentOptions = [] }) => {
         ...exam,
         date: toDateInputValue(exam.date),
         department: exam.department || '',
+        examType: exam.examType || 'Regular',
+        source: 'upload',
         needsReview: exam.needsReview || !exam.courseCode || !exam.courseName || !exam.department,
       }));
 
+      setCommitMode('replace');
       setPreviewExams(exams);
       setExtractedCourses(response.data.extractedCourses || []);
       setSourceType(response.data.sourceType || '');
@@ -136,6 +230,8 @@ const TimetableUpload = ({ onUploadSuccess, departmentOptions = [] }) => {
       updated[index] = {
         ...updated[index],
         [field]: value,
+        // Keep the weekday in step with the date
+        ...(field === 'date' && value ? { day: new Date(`${value}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }) } : {}),
         needsReview: field === 'courseCode' || field === 'courseName'
           ? !value || !updated[index][field === 'courseCode' ? 'courseName' : 'courseCode']
           : updated[index].needsReview,
@@ -156,6 +252,18 @@ const TimetableUpload = ({ onUploadSuccess, departmentOptions = [] }) => {
     setPreviewExams((prev) => prev.filter((_, i) => i !== index));
   };
 
+  // Warn (don't block) when an edit puts two papers of one specialization on the same day
+  const sameDayClashes = useMemo(() => {
+    const byKey = new Map();
+    previewExams.forEach((exam) => {
+      if (!exam.date || !exam.specialization) return;
+      const key = `${exam.date}|${exam.specialization.trim().toLowerCase()}`;
+      if (!byKey.has(key)) byKey.set(key, { date: exam.date, specialization: exam.specialization.trim(), codes: new Set() });
+      byKey.get(key).codes.add(String(exam.courseCode || '').trim().toUpperCase());
+    });
+    return [...byKey.values()].filter((g) => g.codes.size > 1);
+  }, [previewExams]);
+
   const handleCommit = async () => {
     if (previewExams.length === 0) {
       setError('No exams to commit. Extract a timetable first.');
@@ -172,13 +280,13 @@ const TimetableUpload = ({ onUploadSuccess, departmentOptions = [] }) => {
 
     const seen = new Set();
     const duplicateRow = previewExams.find((exam) => {
-      const key = `${exam.date}|${exam.session}|${exam.courseCode.trim().toUpperCase()}|${exam.department.trim()}`;
+      const key = `${exam.date}|${exam.session}|${exam.courseCode.trim().toUpperCase()}|${exam.department.trim()}|${exam.examType || 'Regular'}`;
       if (seen.has(key)) return true;
       seen.add(key);
       return false;
     });
     if (duplicateRow) {
-      setError('This exam entity is already present in the list. Same date, session slot, department, and course code cannot be duplicated.');
+      setError('This exam entity is already present in the list. Same date, session slot, department, course code and exam type cannot be duplicated.');
       return;
     }
 
@@ -189,16 +297,22 @@ const TimetableUpload = ({ onUploadSuccess, departmentOptions = [] }) => {
     try {
       const payload = previewExams.map((exam) => ({
         date: new Date(exam.date).toISOString(),
-        day: exam.day || new Date(exam.date).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }),
+        day: new Date(exam.date).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }),
         session: exam.session,
         courseCode: exam.courseCode.trim().toUpperCase(),
         courseName: exam.courseName.trim(),
         specialization: exam.specialization.trim(),
         department: exam.department.trim(),
+        examType: exam.examType || 'Regular',
+        source: exam.source || 'manual',
       }));
 
-      const response = await api.post('/api/exams/upload/commit', { sessions: payload });
-      setSuccess(`Timetable committed successfully! ${response.data.count} exams saved.`);
+      const response = await api.post('/api/exams/upload/commit', { sessions: payload, mode: commitMode });
+      const skipped = response.data.skippedExisting ? ` ${response.data.skippedExisting} already existed and were skipped.` : '';
+      setSuccess(commitMode === 'append'
+        ? `Added ${response.data.count} exam(s) to the timetable.${skipped}`
+        : `Timetable committed successfully! ${response.data.count} exams saved.`);
+      setUnscheduled([]);
       setFile(null);
       setPreviewExams([]);
       setExtractedCourses([]);
@@ -214,6 +328,119 @@ const TimetableUpload = ({ onUploadSuccess, departmentOptions = [] }) => {
 
   return (
     <div className="space-y-4">
+      <div className="flex justify-center gap-2">
+        {[
+          { value: 'upload', label: 'Upload timetable file' },
+          { value: 'auto', label: 'Auto-generate from courses' },
+        ].map((opt) => (
+          <button
+            key={opt.value}
+            type="button"
+            onClick={() => { setMode(opt.value); setError(''); setSuccess(''); resetPreview(); setUnscheduled([]); }}
+            className={`px-4 py-2 rounded-lg text-sm font-medium border ${mode === opt.value ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}`}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+
+      {mode === 'auto' && (
+        <form onSubmit={handleAutoGenerate} className="space-y-4 p-4 border border-slate-200 rounded-lg bg-slate-50 text-left">
+          <div>
+            <h3 className="text-lg font-semibold text-gray-900">Auto-generate timetable</h3>
+            <p className="text-sm text-gray-600">
+              Builds an editable timetable from the course list. Exams of the same specialization never fall on the same day,
+              and arrear papers sit in the same slot as the regular paper of that course. Nothing is saved until you commit.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
+            <label className="flex flex-col gap-1">Start date
+              <input type="date" required value={autoOptions.startDate} onChange={(e) => setAuto('startDate', e.target.value)} className="p-2 border rounded" />
+            </label>
+            <label className="flex flex-col gap-1">End date
+              <input type="date" value={autoOptions.endDate} onChange={(e) => setAuto('endDate', e.target.value)} className="p-2 border rounded" />
+            </label>
+            <label className="flex flex-col gap-1">Department (if a course has none)
+              <select value={autoOptions.defaultDepartment} onChange={(e) => setAuto('defaultDepartment', e.target.value)} className="p-2 border rounded">
+                <option value="">Select Department</option>
+                {departmentOptions.map((d) => <option key={d} value={d}>{d}</option>)}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1">Min. days between exams of a specialization
+              <input type="number" min="1" value={autoOptions.minGapDays} onChange={(e) => setAuto('minGapDays', e.target.value)} className="p-2 border rounded" />
+            </label>
+            <label className="flex flex-col gap-1">Max. candidates per session (optional)
+              <input type="number" min="0" value={autoOptions.maxStudentsPerSlot} onChange={(e) => setAuto('maxStudentsPerSlot', e.target.value)} className="p-2 border rounded" placeholder="No limit" />
+            </label>
+            <label className="flex flex-col gap-1">Holidays (dates, comma separated)
+              <input type="text" value={autoOptions.holidays} onChange={(e) => setAuto('holidays', e.target.value)} className="p-2 border rounded" placeholder="2026-12-25, 2027-01-01" />
+            </label>
+          </div>
+
+          <div className="flex flex-wrap gap-6 text-sm">
+            <div className="flex items-center gap-3">
+              <span className="font-medium">Sessions:</span>
+              {['FN', 'AN'].map((s) => (
+                <label key={s} className="flex items-center gap-1">
+                  <input type="checkbox" checked={autoOptions.sessions.includes(s)} onChange={() => toggleInList('sessions', s)} /> {s}
+                </label>
+              ))}
+            </div>
+            <div className="flex items-center gap-3">
+              <span className="font-medium">Exam types:</span>
+              {/* Courses are stored as Regular or Arrear; supplementary / re-exams are added by hand */}
+              {['Regular', 'Arrear'].map((t) => (
+                <label key={t} className="flex items-center gap-1">
+                  <input type="checkbox" checked={autoOptions.examTypes.includes(t)} onChange={() => toggleInList('examTypes', t)} /> {t} courses
+                </label>
+              ))}
+            </div>
+            <label className="flex items-center gap-1">
+              <input type="checkbox" checked={autoOptions.excludeSaturdays} onChange={(e) => setAuto('excludeSaturdays', e.target.checked)} /> No exams on Saturdays
+            </label>
+            <label className="flex items-center gap-1" title="Adds an Arrear exam for each Regular course, in the same slot as its regular paper">
+              <input type="checkbox" checked={autoOptions.addArrearForRegular} onChange={(e) => setAuto('addArrearForRegular', e.target.checked)} /> Also add an arrear paper for every regular course
+            </label>
+            <label className="flex items-center gap-1">
+              <input type="checkbox" checked={autoOptions.arrearWithRegular} onChange={(e) => setAuto('arrearWithRegular', e.target.checked)} /> Arrear with its regular paper
+            </label>
+            <label className="flex items-center gap-1" title="Keep the current timetable and only schedule courses that have no exam yet">
+              <input type="checkbox" checked={autoOptions.onlyUnscheduled} onChange={(e) => setAuto('onlyUnscheduled', e.target.checked)} /> Only courses not yet scheduled (keep existing timetable)
+            </label>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <span className="font-medium">Course list from:</span>
+            <select value={autoOptions.courseSource} onChange={(e) => setAuto('courseSource', e.target.value)} className="p-2 border rounded">
+              <option value="local">This portal's course list</option>
+              <option value="combined" disabled={!combinedStatus?.configured}>Timetable module (combined DB){combinedStatus && !combinedStatus.configured ? ' — not configured' : ''}</option>
+            </select>
+            <button
+              type="button"
+              onClick={handleSyncCombined}
+              disabled={syncing || !combinedStatus?.configured}
+              className="px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-50"
+              title={combinedStatus?.configured ? 'Copy the timetable module courses into this portal' : 'Set COMBINED_DB_URI in backend/.env to enable'}
+            >
+              {syncing ? 'Syncing…' : 'Sync courses from timetable module'}
+            </button>
+          </div>
+
+          {error && <p className="text-sm text-red-600 bg-red-50 p-2 rounded">{error}</p>}
+          {success && <p className="text-sm text-green-600 bg-green-50 p-2 rounded">{success}</p>}
+
+          <div className="flex justify-center">
+            <button type="submit" disabled={generating || !autoOptions.sessions.length || !autoOptions.examTypes.length}
+              className={`px-4 py-2 rounded-lg text-white font-medium ${generating ? 'bg-gray-400' : 'bg-blue-600 hover:bg-blue-700'}`}>
+              {generating ? 'Generating…' : 'Generate timetable preview'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {mode === 'upload' && (
+      <>
       <div className="text-center">
         <h3 className="text-lg font-semibold text-gray-900 mb-2">Upload Timetable</h3>
         <p className="text-sm text-gray-600 mb-4">
@@ -281,6 +508,28 @@ const TimetableUpload = ({ onUploadSuccess, departmentOptions = [] }) => {
           </button>
         </div>
       </form>
+      </>
+      )}
+
+      {sameDayClashes.length > 0 && (
+        <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800 text-left">
+          <p className="font-semibold mb-1">Same specialization has more than one paper on a day:</p>
+          <ul className="list-disc ml-5">
+            {sameDayClashes.map((g) => (
+              <li key={`${g.date}-${g.specialization}`}>{g.date} — {g.specialization}: {[...g.codes].join(', ')}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {unscheduled.length > 0 && (
+        <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800 text-left">
+          <p className="font-semibold mb-1">{unscheduled.length} course(s) could not be placed:</p>
+          <ul className="list-disc ml-5">
+            {unscheduled.map((u) => <li key={`${u.courseCode}-${u.examType}`}>{u.courseCode} ({u.examType}) — {u.reason}</li>)}
+          </ul>
+        </div>
+      )}
 
       {extractedCourses.length > 0 && (
         <div className="mt-6 p-4 bg-slate-50 border border-slate-200 rounded-lg">
@@ -332,6 +581,7 @@ const TimetableUpload = ({ onUploadSuccess, departmentOptions = [] }) => {
                   <th className="px-2 py-2 text-left">Course Code</th>
                   <th className="px-2 py-2 text-left">Course Name</th>
                   <th className="px-2 py-2 text-left">Specialization</th>
+                  <th className="px-2 py-2 text-left">Exam Type</th>
                   <th className="px-2 py-2 text-left">Action</th>
                 </tr>
               </thead>
@@ -408,6 +658,15 @@ const TimetableUpload = ({ onUploadSuccess, departmentOptions = [] }) => {
                       />
                     </td>
                     <td className="px-2 py-2">
+                      <select
+                        value={exam.examType || 'Regular'}
+                        onChange={(e) => handleExamChange(index, 'examType', e.target.value)}
+                        className="w-full p-1 border rounded"
+                      >
+                        {EXAM_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+                      </select>
+                    </td>
+                    <td className="px-2 py-2">
                       <button
                         type="button"
                         onClick={() => handleRemoveRow(index)}
@@ -426,7 +685,17 @@ const TimetableUpload = ({ onUploadSuccess, departmentOptions = [] }) => {
             Rows highlighted in amber need course code, name, or department review before commit.
           </p>
 
-          <div className="flex justify-center mt-4">
+          <div className="flex flex-col items-center gap-2 mt-4">
+            <div className="flex items-center gap-4 text-sm">
+              <label className="flex items-center gap-1">
+                <input type="radio" name="commitMode" checked={commitMode === 'append'} onChange={() => setCommitMode('append')} />
+                Add to the existing timetable
+              </label>
+              <label className="flex items-center gap-1">
+                <input type="radio" name="commitMode" checked={commitMode === 'replace'} onChange={() => setCommitMode('replace')} />
+                Replace the whole timetable
+              </label>
+            </div>
             <button
               type="button"
               onClick={handleCommit}

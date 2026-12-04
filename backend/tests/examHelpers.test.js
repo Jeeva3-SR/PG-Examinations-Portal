@@ -12,7 +12,15 @@ const {
 
 test('buildExamKey normalizes course code and includes department', () => {
   const key = buildExamKey('2025-06-04', 'FN', 'cs101', 'Computer Science and Engineering');
-  assert.equal(key, '2025-06-04|FN|CS101|Computer Science and Engineering');
+  assert.equal(key, '2025-06-04|FN|CS101|Computer Science and Engineering|Regular');
+});
+
+test('regular and arrear exams of the same course in the same slot are not duplicates', () => {
+  const duplicates = findDuplicatesInBatch([
+    { date: '2025-06-04', session: 'FN', courseCode: 'CS101', department: 'CSE', examType: 'Regular' },
+    { date: '2025-06-04', session: 'FN', courseCode: 'CS101', department: 'CSE', examType: 'Arrear' },
+  ]);
+  assert.equal(duplicates.length, 0);
 });
 
 test('findDuplicatesInBatch detects duplicate rows with department', () => {

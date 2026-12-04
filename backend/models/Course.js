@@ -26,7 +26,14 @@ const courseSchema = new mongoose.Schema({
     type: String,
     enum: ['CEG', 'MIT'],
     required: true
-  }
+  },
+  // Used by the timetable auto-generator (items 6 & 8)
+  specialization: { type: String, trim: true, default: '' },
+  department: { type: String, trim: true, default: '' },
+  semester: { type: String, trim: true, default: '' },
+  // Where this course came from: entered here, or synced from the combined timetable DB (item 5)
+  source: { type: String, enum: ['local', 'combined-db'], default: 'local' },
+  lastSyncedAt: { type: Date, default: null }
 }, {
   timestamps: true
 });

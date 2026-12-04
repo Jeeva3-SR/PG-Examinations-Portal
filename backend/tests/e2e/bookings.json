@@ -1,0 +1,26 @@
+[
+  {
+    "roomNumber": "102",
+    "date": "2026-12-14",
+    "session": "FN",
+    "status": "booked",
+    "bookedBy": "Dept. of IST",
+    "purpose": "Workshop"
+  },
+  {
+    "roomNumber": "201",
+    "date": "2026-12-16",
+    "session": "FULL",
+    "status": "booked",
+    "bookedBy": "Placement Cell",
+    "purpose": "Recruitment drive"
+  },
+  {
+    "roomNumber": "101",
+    "date": "2026-12-14",
+    "session": "AN",
+    "status": "cancelled",
+    "bookedBy": "CSE",
+    "purpose": "Guest lecture (cancelled)"
+  }
+]

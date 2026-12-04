@@ -12,19 +12,30 @@ exports.getAllUsers = async (req, res) => {
 
 exports.getUserByUserId = async (req, res) => {
   try {
-    const user = await User.findOne({ userId: req.params.userId });
+    // Never return the password hash or reset tokens
+    const user = await User.findOne({ userId: req.params.userId }, '-password -resetPasswordToken -resetPasswordExpires');
     if (!user) return res.status(404).json({ error: 'User not found' });
+    if (req.user.role !== 'admin' && req.user.userId !== user.userId) {
+      return res.status(403).json({ error: 'Access denied' });
+    }
     res.json(user);
   } catch (err) {
     res.status(500).json({ error: 'Server error' });
   }
 };
 
-exports.hodResetPassword = async (req, res) => {
+/**
+ * With single login (item 1) HoD and coordinators are ordinary faculty accounts
+ * with extra roles, so "reset password" changes the logged-in user's own password.
+ * (The old shared csehod@ / coordinator@ accounts no longer exist.)
+ */
+exports.changeOwnPassword = async (req, res) => {
   const { currentPassword, newPassword } = req.body;
   try {
-    const user = await User.findOne({ email: 'csehod@annauniv.edu', role: 'hod' });
-    if (!user) return res.status(404).json({ error: 'HOD user not found' });
+    if (!currentPassword || !newPassword) return res.status(400).json({ error: 'Current and new password are required' });
+    if (String(newPassword).length < 6) return res.status(400).json({ error: 'New password must be at least 6 characters' });
+    const user = await User.findById(req.user._id);
+    if (!user) return res.status(404).json({ error: 'User not found' });
     const isMatch = await bcrypt.compare(currentPassword, user.password);
     if (!isMatch) return res.status(400).json({ error: 'Current password is incorrect' });
     user.password = await bcrypt.hash(newPassword, 10);
@@ -35,41 +46,6 @@ exports.hodResetPassword = async (req, res) => {
   }
 };
 
-exports.hodLogin = async (req, res) => {
-  const { email, password } = req.body;
-  try {
-    const user = await User.findOne({ email, role: 'hod' });
-    if (!user) return res.status(404).json({ error: 'HOD user not found' });
-    if (!(await bcrypt.compare(password, user.password))) return res.status(400).json({ error: 'Invalid email or password' });
-    res.json({ success: true });
-  } catch (err) {
-    res.status(500).json({ error: 'Server error' });
-  }
-};
-
-exports.coordinatorResetPassword = async (req, res) => {
-  const { currentPassword, newPassword } = req.body;
-  try {
-    const user = await User.findOne({ email: 'coordinator@annauniv.edu', role: 'coordinator' });
-    if (!user) return res.status(404).json({ error: 'Coordinator user not found' });
-    const isMatch = await bcrypt.compare(currentPassword, user.password);
-    if (!isMatch) return res.status(400).json({ error: 'Current password is incorrect' });
-    user.password = await bcrypt.hash(newPassword, 10);
-    await user.save();
-    res.json({ message: 'Password updated successfully' });
-  } catch (err) {
-    res.status(500).json({ error: 'Server error' });
-  }
-};
-
-exports.coordinatorLogin = async (req, res) => {
-  const { email, password } = req.body;
-  try {
-    const user = await User.findOne({ email, role: 'coordinator' });
-    if (!user) return res.status(404).json({ error: 'Coordinator user not found' });
-    if (!(await bcrypt.compare(password, user.password))) return res.status(400).json({ error: 'Invalid email or password' });
-    res.json({ success: true });
-  } catch (err) {
-    res.status(500).json({ error: 'Server error' });
-  }
-};
+exports.legacyRoleLogin = (req, res) => res.status(410).json({
+  error: 'Separate HoD / Coordinator logins were removed. Log in with your faculty account; assigned roles unlock HoD and Coordinator features.',
+});

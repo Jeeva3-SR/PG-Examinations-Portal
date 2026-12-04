@@ -21,7 +21,7 @@ const QPOrders = () => {
       try {
         const facultyId = useAuthStore.getState().user?.facultyId;
         if (!facultyId) {
-          navigate('/faculty/login');
+          navigate('/login');
           return;
         }
 

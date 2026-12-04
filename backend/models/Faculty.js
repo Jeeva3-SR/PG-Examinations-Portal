@@ -23,6 +23,13 @@ const facultySchema = new mongoose.Schema({
     default: ['faculty'] // Everyone starts with basic faculty access
   },
 
+  // 3.1: when more than one coordinator exists, one is 'chief' and the rest are 'assistant'
+  coordinatorRank: {
+    type: String,
+    enum: ['chief', 'assistant', null],
+    default: null
+  },
+
   courses: [{
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Course'

@@ -24,6 +24,15 @@ const seatingArrangementSchema = new mongoose.Schema({
     type: String,
     default: ''
   },
+  strategy: { type: String, default: 'round-robin' },
+  // Item 9: 'Regular' / 'Arrear' / 'Mixed'
+  candidateType: { type: String, default: 'Mixed' },
+  // Item 16: name of the coordinator who generated it, printed on the PDF
+  generatedBy: {
+    facultyId: String,
+    name: String,
+    designation: String
+  },
   students: [
     {
       studentName: String,
@@ -31,7 +40,8 @@ const seatingArrangementSchema = new mongoose.Schema({
       courseCode: String,
       specialization: String,
       category: String,
-      seatNo: String
+      seatNo: String,
+      seatId: String
     }
   ]
 }, {

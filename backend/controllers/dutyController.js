@@ -53,10 +53,12 @@ exports.deleteDuty = async (req, res) => {
 exports.getByRange = async (req, res) => {
   try {
     const { startDate, endDate } = req.query;
-    const duties = await Duty.find({
-      date: { $gte: new Date(startDate), $lte: new Date(endDate) },
-    })
-      .populate('courseCode', 'courseCode courseName')
+    // Duty.date is a 'YYYY-MM-DD' string, so compare strings (Date bounds never matched)
+    const day = (v) => (v ? new Date(v).toISOString().slice(0, 10) : null);
+    const range = {};
+    if (day(startDate)) range.$gte = day(startDate);
+    if (day(endDate)) range.$lte = day(endDate);
+    const duties = await Duty.find(Object.keys(range).length ? { date: range } : {})
       .sort({ date: 1, session: 1, room: 1 });
     res.json(duties);
   } catch (error) {
@@ -64,96 +66,103 @@ exports.getByRange = async (req, res) => {
   }
 };
 
+/**
+ * Generates invigilation duties for an exam's date + session.
+ * - One invigilator per 30 candidates, counted per ROOM (a room shared by
+ *   several courses no longer gets one invigilator per course).
+ * - Rooms that already have enough invigilators are left alone, and faculty
+ *   already on duty in this slot are never booked twice (safe to re-run).
+ * - Teachers of a course written in the room are preferred.
+ */
 exports.generate = async (req, res) => {
   try {
     const examDoc = await Exam.findById(req.params.examId);
     if (!examDoc) return res.status(404).json({ message: 'Exam not found' });
+    return generateForSlot(examDoc.date.toISOString().split('T')[0], examDoc.session, res);
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+};
 
-    const seatingArrangements = await SeatingArrangement.find({ date: examDoc.date, session: examDoc.session });
-    const allFaculty = await Faculty.find();
+// POST /api/duties/generate-slot { date: 'YYYY-MM-DD', session: 'FN' | 'AN' } — used by the Duties page
+exports.generateSlot = async (req, res) => {
+  const { date, session } = req.body;
+  if (!date || !['FN', 'AN'].includes(session)) return res.status(400).json({ message: 'date and session (FN/AN) are required' });
+  const parsed = new Date(date);
+  if (Number.isNaN(parsed.getTime())) return res.status(400).json({ message: 'Invalid date' });
+  try {
+    return await generateForSlot(parsed.toISOString().slice(0, 10), session, res);
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+};
 
-    function shuffle(array) {
-      for (let i = array.length - 1; i > 0; i--) {
+async function generateForSlot(dayKey, examSession, res) {
+  {
+    const examDoc = { session: examSession };
+    const start = new Date(`${dayKey}T00:00:00.000Z`);
+    const end = new Date(`${dayKey}T23:59:59.999Z`);
+    const [seatingArrangements, allFaculty, existing] = await Promise.all([
+      SeatingArrangement.find({ date: { $gte: start, $lte: end }, session: examDoc.session }).lean(),
+      Faculty.find().lean(),
+      Duty.find({ date: dayKey, session: examDoc.session }).lean(),
+    ]);
+    if (!seatingArrangements.length) {
+      return res.status(400).json({ message: 'No seating arrangement for this exam slot yet. Generate seating first.' });
+    }
+
+    // Merge arrangements by room
+    const rooms = new Map();
+    seatingArrangements.forEach((arr) => {
+      const room = rooms.get(arr.roomNumber) || { roomNumber: arr.roomNumber, students: 0, courses: new Set() };
+      room.students += arr.students?.length || 0;
+      (arr.students || []).forEach((s) => s.courseCode && room.courses.add(String(s.courseCode).toUpperCase()));
+      if (arr.courseCode) room.courses.add(String(arr.courseCode).toUpperCase());
+      rooms.set(arr.roomNumber, room);
+    });
+
+    const busy = new Set(existing.map((d) => d.facultyId));
+    const perRoom = new Map();
+    existing.forEach((d) => perRoom.set(d.room, (perRoom.get(d.room) || 0) + 1));
+
+    const shuffle = (array) => {
+      for (let i = array.length - 1; i > 0; i -= 1) {
         const j = Math.floor(Math.random() * (i + 1));
         [array[i], array[j]] = [array[j], array[i]];
       }
       return array;
-    }
+    };
+    const teachesCourse = (f, codes) => (f.courseCode && codes.has(String(f.courseCode).toUpperCase()))
+      || (Array.isArray(f.classesHandled) && f.classesHandled.some((c) => c.courseCode && codes.has(String(c.courseCode).toUpperCase())));
+    // HoD and coordinators run the exams, so ordinary faculty are picked first;
+    // they're only used if nobody else is free.
+    const isStaff = (f) => (f.roles || []).some((r) => r === 'hod' || r === 'coordinator');
+    const pool = [...shuffle(allFaculty.filter((f) => !isStaff(f))), ...shuffle(allFaculty.filter(isStaff))];
 
-    const assignedFacultyIds = new Set();
     const duties = [];
-    let shuffledOtherFaculty = shuffle([...allFaculty]);
-    let otherFacultyIdx = 0;
-
-    const facultyByCourseCode = new Map();
-    for (const f of allFaculty) {
-      if (f.courseCode) {
-        const key = f.courseCode.toUpperCase();
-        if (!facultyByCourseCode.has(key)) facultyByCourseCode.set(key, []);
-        facultyByCourseCode.get(key).push(f);
-      }
-    }
-    const courseCodeIndexes = new Map();
-    for (const [code] of facultyByCourseCode) {
-      courseCodeIndexes.set(code, 0);
-    }
-
-    for (const room of seatingArrangements) {
-      const studentCount = room.students.length;
-      const invigilatorCount = Math.ceil(studentCount / 30);
-      let assignedCount = 0;
-      const uniqueCourseCodes = [...new Set(room.students.flatMap(s => { const code = s.courseCode; return code ? [code.toUpperCase()] : []; }))];
-
-      for (const code of uniqueCourseCodes) {
-        const facultyList = facultyByCourseCode.get(code) || [];
-        let handlingFaculty = null;
-        const startIdx = courseCodeIndexes.get(code) || 0;
-        for (let i = startIdx; i < facultyList.length; i++) {
-          if (!assignedFacultyIds.has(facultyList[i].facultyId)) {
-            handlingFaculty = facultyList[i];
-            courseCodeIndexes.set(code, i + 1);
-            break;
-          }
+    const shortfall = [];
+    for (const room of [...rooms.values()].sort((a, b) => String(a.roomNumber).localeCompare(String(b.roomNumber), undefined, { numeric: true }))) {
+      const needed = Math.max(1, Math.ceil(room.students / 30)) - (perRoom.get(room.roomNumber) || 0);
+      for (let i = 0; i < needed; i += 1) {
+        const pick = pool.find((f) => !busy.has(f.facultyId) && teachesCourse(f, room.courses))
+          || pool.find((f) => !busy.has(f.facultyId));
+        if (!pick) {
+          shortfall.push(room.roomNumber);
+          break;
         }
-        if (handlingFaculty) {
-          duties.push(new Duty({
-            facultyId: handlingFaculty.facultyId,
-            facultyName: handlingFaculty.name,
-            room: room.roomNumber,
-            date: examDoc.date.toISOString().split('T')[0],
-            session: examDoc.session
-          }));
-          assignedFacultyIds.add(handlingFaculty.facultyId);
-          assignedCount++;
-          if (assignedCount >= invigilatorCount) break;
-        }
-      }
-
-      for (let i = assignedCount; i < invigilatorCount; i++) {
-        while (otherFacultyIdx < shuffledOtherFaculty.length && assignedFacultyIds.has(shuffledOtherFaculty[otherFacultyIdx].facultyId)) {
-          otherFacultyIdx++;
-        }
-        if (otherFacultyIdx < shuffledOtherFaculty.length) {
-          const assignedFaculty = shuffledOtherFaculty[otherFacultyIdx];
-          duties.push(new Duty({
-            facultyId: assignedFaculty.facultyId,
-            facultyName: assignedFaculty.name,
-            room: room.roomNumber,
-            date: examDoc.date.toISOString().split('T')[0],
-            session: examDoc.session
-          }));
-          assignedFacultyIds.add(assignedFaculty.facultyId);
-          otherFacultyIdx++;
-        }
+        busy.add(pick.facultyId);
+        duties.push({ facultyId: pick.facultyId, facultyName: pick.name, room: room.roomNumber, date: dayKey, session: examDoc.session });
       }
     }
 
-    await Duty.insertMany(duties);
-    res.status(201).json({ message: 'Duties generated successfully' });
-  } catch (error) {
-    res.status(500).json({ message: error.message });
+    if (duties.length) await Duty.insertMany(duties);
+    return res.status(201).json({
+      message: duties.length ? `Generated ${duties.length} invigilation duty(ies)` : 'Every room already has enough invigilators',
+      created: duties.length,
+      shortfallRooms: [...new Set(shortfall)],
+    });
   }
-};
+}
 
 exports.getDates = async (req, res) => {
   try {

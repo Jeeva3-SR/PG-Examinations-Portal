@@ -20,8 +20,26 @@ function objectKey(entryId, field) {
   return `student-inputs/${entryId}/${fieldMap[field] || field}.xlsx`;
 }
 
+/**
+ * Local development fallback: when no S3 bucket/credentials are configured,
+ * student lists are kept on disk under backend/uploads/ so the whole flow
+ * (upload -> seating generation) can be run and tested without AWS.
+ */
+const fs = require('fs');
+const path = require('path');
+const LOCAL_ROOT = process.env.LOCAL_UPLOAD_DIR || path.join(__dirname, '..', 'uploads');
+const isPlaceholder = (v) => !v || /^your[-_]/i.test(String(v));
+const useLocalStorage = () => process.env.STORAGE_DRIVER === 'local'
+  || isPlaceholder(BUCKET) || isPlaceholder(process.env.AWS_ACCESS_KEY_ID) || isPlaceholder(process.env.AWS_SECRET_ACCESS_KEY);
+const localPath = (key) => path.join(LOCAL_ROOT, key);
+
 async function uploadFile(entryId, field, fileBuffer) {
   const key = objectKey(entryId, field);
+  if (useLocalStorage()) {
+    fs.mkdirSync(path.dirname(localPath(key)), { recursive: true });
+    fs.writeFileSync(localPath(key), fileBuffer);
+    return key;
+  }
   await s3.send(new PutObjectCommand({
     Bucket: BUCKET,
     Key: key,
@@ -41,6 +59,9 @@ async function getFileStream(entryId, field) {
 }
 
 async function getFileBuffer(entryId, field) {
+  if (useLocalStorage()) {
+    return fs.readFileSync(localPath(objectKey(entryId, field)));
+  }
   const stream = await getFileStream(entryId, field);
   const chunks = [];
   for await (const chunk of stream) {
@@ -49,4 +70,4 @@ async function getFileBuffer(entryId, field) {
   return Buffer.concat(chunks);
 }
 
-module.exports = { uploadFile, getFileStream, getFileBuffer, objectKey };
+module.exports = { uploadFile, getFileStream, getFileBuffer, objectKey, useLocalStorage };

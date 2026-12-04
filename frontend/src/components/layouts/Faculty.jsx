@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import useAuthStore from '../../store/useAuthStore';
+import useMyRoles, { clearMyRolesCache } from '../../hooks/useMyRoles';
 import { 
   Menu, 
   X, 
@@ -21,7 +22,9 @@ import {
   Settings,
   Key,
   LogOut,
-  User
+  User,
+  LayoutGrid,
+  Mail,
 } from 'lucide-react';
 
 // 1. Core Base Faculty Navigation Paths
@@ -46,9 +49,11 @@ const coordinatorLinks = [
   { label: "Subject Assignments", path: "/faculty/coordinator/subject-assignments", icon: BookOpen },
   { label: "Room Management", path: "/faculty/coordinator/rooms", icon: Briefcase },
   { label: "Seating Arrangement", path: "/faculty/coordinator/seating-arrangement", icon: ClipboardList },
+  { label: "Seat Map", path: "/faculty/coordinator/seat-map", icon: LayoutGrid },
   { label: "Duty Assignments", path: "/faculty/coordinator/duties", icon: Users },
   { label: "Expense Claims", path: "/faculty/coordinator/claims", icon: DollarSign },
   { label: "Answer Sheets", path: "/faculty/coordinator/letters", icon: FileText },
+  { label: "Letters to ACoE", path: "/faculty/coordinator/acoe-letters", icon: Mail },
   { label: "User Management", path: "/faculty/coordinator/users", icon: Settings },
   { label: "Reset Password", path: "/faculty/coordinator/reset-password", icon: Key },
 ];
@@ -57,8 +62,8 @@ const coordinatorLinks = [
 const hodLinks = [
   { label: "HOD Dashboard", path: "/faculty/hod/dashboard", icon: Home },
   { label: "Consolidated Exams", path: "/faculty/hod/consolidated-exams", icon: BookOpen },
-  { label: "Approve QP Orders", path: "/faculty/hod/approve-qporders", icon: FileText },
   { label: "Final Reports", path: "/faculty/hod/letters", icon: FileText },
+  { label: "Letters to ACoE", path: "/faculty/hod/acoe-letters", icon: Mail },
   { label: "Sign Off", path: "/faculty/hod/signoff", icon: Target },
   { label: "Reset Password", path: "/faculty/hod/reset-password", icon: Key },
 ];
@@ -69,7 +74,13 @@ const FacultyLayout = () => {
   const logout = useAuthStore((s) => s.logout);
   const user = useAuthStore((s) => s.user);
   
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  // Open by default on desktop, closed on phones (it overlays the page there)
+  const [isSidebarOpen, setIsSidebarOpen] = useState(() => typeof window === 'undefined' || window.innerWidth >= 1024);
+
+  // On phones, close the menu after navigating so the new page is visible
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) setIsSidebarOpen(false);
+  }, [location.pathname]);
 
   let activeNavigationSet = facultyLinks;
 
@@ -79,7 +90,13 @@ const FacultyLayout = () => {
     activeNavigationSet = hodLinks;
   }
 
+  const { coordinatorRank } = useMyRoles();
+  const workspaceTitle = location.pathname.includes('/coordinator')
+    ? (coordinatorRank === 'assistant' ? 'Assistant Coordinator' : 'Coordinator')
+    : location.pathname.includes('/hod') ? 'Head of Department' : 'Faculty';
+
   const handleSignOut = () => {
+    clearMyRolesCache();
     logout();
     navigate('/login');
   };
@@ -87,10 +104,11 @@ const FacultyLayout = () => {
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-slate-50 font-sans">
       
-      {!isSidebarOpen && (
-        <div 
+      {/* Dark backdrop behind the open menu on phones; tapping it closes the menu */}
+      {isSidebarOpen && (
+        <div
           className="fixed inset-0 bg-black/40 z-40 lg:hidden transition-opacity duration-300"
-          onClick={() => setIsSidebarOpen(true)}
+          onClick={() => setIsSidebarOpen(false)}
         />
       )}
 
@@ -170,7 +188,7 @@ const FacultyLayout = () => {
             </div>
             <div className="text-left min-w-0">
               <p className="text-xs font-black text-slate-800 truncate leading-tight">{user?.name || 'Academic Member'}</p>
-              <p className="text-[10px] text-slate-400 font-bold truncate tracking-wide">ID: {user?.facultyId || 'N/A'}</p>
+              <p className="text-[10px] text-slate-400 font-bold truncate tracking-wide">ID: {user?.facultyId || 'N/A'} · {workspaceTitle}</p>
             </div>
           </div>
         </header>

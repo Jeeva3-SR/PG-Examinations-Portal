@@ -1,35 +1,45 @@
 const express = require('express');
 const router = express.Router();
 const ctrl = require('../controllers/facultyController');
+const roles = require('../controllers/roleAssignmentController');
+const { auth } = require('../middleware/auth');
+const { requireRole } = require('../middleware/roles');
 
 // Get all faculty members or a random sample
-router.get('/', ctrl.getAllFaculty);
+router.get('/', auth, ctrl.getAllFaculty);
 
-// Upsert (create or update) faculty profile by facultyId
-router.post('/update-profile', ctrl.upsertProfile);
+// Live roles of the logged-in user (frontend route guard)
+router.get('/me/roles', requireRole('faculty', 'admin'), roles.myRoles);
+
+// Coordinators with chief / assistant rank (3.1)
+router.get('/coordinators/list', auth, roles.listCoordinators);
+
+// Upsert (create or update) own faculty profile — roles cannot be changed here
+router.post('/update-profile', auth, ctrl.upsertProfile);
+
+// Admin-only role management (writes role history + coordinator ranks)
+router.post('/:facultyId/roles', requireRole('admin'), roles.changeRole);
+router.post('/:facultyId/make-chief', requireRole('admin'), roles.makeChiefCoordinator);
 
 // Get faculty by ID
-router.get('/:facultyId', ctrl.getFacultyById);
+router.get('/:facultyId', auth, ctrl.getFacultyById);
 
 // Add new faculty member
-router.post('/', ctrl.addFaculty);
+router.post('/', requireRole('admin'), ctrl.addFaculty);
 
-// Update faculty member
-router.put('/:id', ctrl.updateFaculty);
-
-// Update faculty by facultyId
-router.put('/:facultyId', ctrl.updateFacultyByFacultyId);
+// Update faculty member (Mongo _id or facultyId). Roles are ignored unless the caller is admin.
+router.put('/:id', auth, ctrl.updateFaculty);
 
 // Delete faculty member
-router.delete('/:id', ctrl.deleteFaculty);
+router.delete('/:id', requireRole('admin'), ctrl.deleteFaculty);
 
 // Get faculty by department
-router.get('/department/:department', ctrl.getFacultyByDepartment);
+router.get('/department/:department', auth, ctrl.getFacultyByDepartment);
 
 // Get faculty by specialization
-router.get('/specialization/:specialization', ctrl.getFacultyBySpecialization);
+router.get('/specialization/:specialization', auth, ctrl.getFacultyBySpecialization);
 
 // Update faculty availability
-router.patch('/:id/availability', ctrl.updateFacultyAvailability);
+router.patch('/:id/availability', requireRole('coordinator'), ctrl.updateFacultyAvailability);
 
 module.exports = router;
