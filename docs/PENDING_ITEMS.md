@@ -38,10 +38,16 @@ Run `cd backend && npm test` for the 180 automated tests (unit + API tests with 
 - `npm test` pointed at a missing test file.
 - Student lists are stored on local disk (`backend/uploads/`) when S3 isn't configured, so the full flow runs in development.
 
-## New environment variables (`backend/.env.example`)
-`COMBINED_DB_URI`, `COMBINED_COURSES_COLLECTION`, `COMBINED_COURSE_FIELDS`, `ROOM_BOOKING_API_URL`, `ROOM_BOOKING_API_KEY`, `ACOE_EMAIL`, `STORAGE_DRIVER`.
+## Trying items 5 and 10 without the other modules
+- **Room booking (10):** `cd backend && npm run mock:room-booking`, then set `ROOM_BOOKING_API_URL=http://localhost:6100/api/bookings` in `backend/.env`. Edit `backend/dev/bookings.json` to book rooms (re-read on every request).
+- **Timetable module (5):** either
+  - a database: `COMBINED_DB_URI=mongodb://localhost:27017/combined_timetable npm run seed:combined`, then set `COMBINED_DB_URI` and the `COMBINED_COURSE_FIELDS` map shown at the top of `backend/dev/seedCombinedDb.js`; or
+  - an HTTP API: set `COMBINED_COURSES_API_URL` (array of courses, or `{courses: [...]}`), with the same field map.
 
-## Not done / needs the other modules
-- The timetable module's database and the room booking module's API aren't in this repo; their field names are configurable but untested against the real systems.
-- No live-MongoDB end-to-end run was possible in the build environment; testing used model stubs and a browser against mocked APIs.
-- HoD can list/view ACoE letters through the API, but there's no HoD page for it yet.
+## New environment variables (`backend/.env.example`)
+`COMBINED_DB_URI`, `COMBINED_COURSES_COLLECTION`, `COMBINED_COURSE_FIELDS`, `COMBINED_COURSES_API_URL`, `COMBINED_COURSES_API_KEY`, `ROOM_BOOKING_API_URL`, `ROOM_BOOKING_API_KEY`, `ACOE_EMAIL`, `DEPARTMENT_NAME`, `STORAGE_DRIVER`.
+
+## Still depends on the other teams
+- The real timetable module and room booking module aren't in this repo. The adapters follow the contracts above and are tested against stand-ins; confirm the real field names / response shape with those teams.
+- HoD has a read-only Letters to ACoE page (`/faculty/hod/acoe-letters`).
+- Automated tests run without MongoDB (in-memory model stand-in that validates against the real schemas). Run the app once against a real MongoDB before release.
