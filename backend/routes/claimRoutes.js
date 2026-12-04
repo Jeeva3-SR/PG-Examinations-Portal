@@ -1,41 +1,44 @@
 const express = require('express');
 const router = express.Router();
+const { auth } = require('../middleware/auth');
+const { requireRole } = require('../middleware/roles');
+const coordinator = requireRole('coordinator');
 const ctrl = require('../controllers/claimController');
 
 // Get all claims
-router.get('/', ctrl.getAllClaims);
+router.get('/', auth, ctrl.getAllClaims);
 
 // Add a new claim
-router.post('/', ctrl.addClaim);
+router.post('/', coordinator, ctrl.addClaim);
 
 // Update a claim
-router.patch('/:id', ctrl.updateClaim);
+router.patch('/:id', coordinator, ctrl.updateClaim);
 
 // Delete a claim
-router.delete('/:id', ctrl.deleteClaim);
+router.delete('/:id', coordinator, ctrl.deleteClaim);
 
 // Generate claims from duties
-router.post('/generate', ctrl.generateClaimsFromDuties);
+router.post('/generate', coordinator, ctrl.generateClaimsFromDuties);
 
 // Get claims by faculty
-router.get('/faculty/:employeeId', ctrl.getAllClaimsByFaculty);
+router.get('/faculty/:employeeId', auth, ctrl.getAllClaimsByFaculty);
 
 // Get advance claim details
-router.get('/advance-details', ctrl.getAdvanceClaimDetails);
+router.get('/advance-details', auth, ctrl.getAdvanceClaimDetails);
 
 // Forward advance claim letter data
-router.post('/forward-advance-letter', ctrl.forwardAdvanceClaimLetter);
+router.post('/forward-advance-letter', auth, ctrl.forwardAdvanceClaimLetter);
 
 // Get latest forwarded advance claim letter
-router.get('/forwarded-advance-letter', ctrl.getForwardedAdvanceLetters);
+router.get('/forwarded-advance-letter', auth, ctrl.getForwardedAdvanceLetters);
 
 // Get all types of claims
-router.get('/all', ctrl.getAllTypesOfClaims);
+router.get('/all', auth, ctrl.getAllTypesOfClaims);
 
 // Patch (upsert) a claim by claimId
-router.patch('/:claimId', ctrl.patchClaim);
+router.patch('/:claimId', coordinator, ctrl.patchClaim);
 
 // Get advance claim amount
-router.get('/advance', ctrl.getAdvanceClaimAmount);
+router.get('/advance', auth, ctrl.getAdvanceClaimAmount);
 
 module.exports = router;

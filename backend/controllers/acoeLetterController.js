@@ -107,24 +107,38 @@ exports.create = async (req, res) => {
     const letterText = (String(editedText || '').trim() || built.letterText)
       .replace(/^Ref: .*$/m, `Ref: ${built.refNo}`);
     const recipient = email || process.env.ACOE_EMAIL || '';
-    const letter = await AcoeLetter.create({
-      type,
-      refNo: built.refNo,
-      subject: built.subject,
-      fromDate: from || undefined,
-      toDate: to || undefined,
-      examType: examType || 'All',
-      rows: built.rows,
-      letterText,
-      generatedBy: built.signer,
-      emailedTo: '',
-      status: 'generated',
-    });
+    // Two letters saved at the same moment can compute the same next number:
+    // retry with a fresh number on a duplicate-key error.
+    let letter;
+    let refNo = built.refNo;
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      try {
+        letter = await AcoeLetter.create({
+          type,
+          refNo,
+          subject: built.subject,
+          fromDate: from || undefined,
+          toDate: to || undefined,
+          examType: examType || 'All',
+          rows: built.rows,
+          letterText: letterText.replace(/^Ref: .*$/m, `Ref: ${refNo}`),
+          generatedBy: built.signer,
+          emailedTo: '',
+          status: 'generated',
+        });
+        break;
+      } catch (err) {
+        if (err.code !== 11000 || attempt === 4) throw err;
+        const year = new Date().getUTCFullYear();
+        const count = await AcoeLetter.countDocuments({ type, refNo: { $regex: `/${year}/` } });
+        refNo = makeRefNo(type, count + attempt + 1);
+      }
+    }
     let emailError = null;
     if (recipient) {
       // Mark as sent only after the email actually went out
       try {
-        await sendEmail({ email: recipient, subject: `${built.subject} (${built.refNo})`, message: letterText });
+        await sendEmail({ email: recipient, subject: `${built.subject} (${letter.refNo})`, message: letter.letterText });
         letter.emailedTo = recipient;
         letter.status = 'sent';
         await AcoeLetter.updateOne({ _id: letter._id }, { $set: { emailedTo: recipient, status: 'sent' } });

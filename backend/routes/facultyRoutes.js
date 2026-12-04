@@ -34,10 +34,10 @@ router.put('/:id', auth, ctrl.updateFaculty);
 router.delete('/:id', requireRole('admin'), ctrl.deleteFaculty);
 
 // Get faculty by department
-router.get('/department/:department', ctrl.getFacultyByDepartment);
+router.get('/department/:department', auth, ctrl.getFacultyByDepartment);
 
 // Get faculty by specialization
-router.get('/specialization/:specialization', ctrl.getFacultyBySpecialization);
+router.get('/specialization/:specialization', auth, ctrl.getFacultyBySpecialization);
 
 // Update faculty availability
 router.patch('/:id/availability', requireRole('coordinator'), ctrl.updateFacultyAvailability);

@@ -24,7 +24,7 @@ router.get('/room-map', auth, ctrl.getRoomMap);
 router.put('/move-seat', coordinator, ctrl.moveSeat);
 
 // Item 16: signatories for the seating PDF
-router.get('/print-info', auth, ctrl.getPrintInfo);
+router.get('/print-info', requireRole('coordinator', 'hod'), ctrl.getPrintInfo);
 
 router.get('/by-entry/:entryId', auth, ctrl.getByEntry);
 router.get('/by-room/:roomNumber', auth, ctrl.getByRoom);

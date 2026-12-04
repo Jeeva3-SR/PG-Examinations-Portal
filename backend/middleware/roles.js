@@ -60,11 +60,15 @@ const requireChiefCoordinator = (req, res, next) => {
 /** Who is acting — used to stamp generated documents (PDF sign block, letters). */
 function describeActor(req) {
   const faculty = req.faculty;
-  const rank = faculty?.coordinatorRank === 'assistant' ? 'Assistant Coordinator' : 'Coordinator';
+  const roles = req.facultyRoles || faculty?.roles || [];
+  let designation = 'Faculty';
+  if (req.user?.role === 'admin') designation = 'Administrator';
+  else if (roles.includes('coordinator')) designation = faculty?.coordinatorRank === 'assistant' ? 'Assistant Coordinator' : 'Coordinator';
+  else if (roles.includes('hod')) designation = 'Head of the Department';
   return {
     facultyId: faculty?.facultyId || resolveFacultyId(req.user),
     name: faculty?.name || req.user?.name || 'Unknown',
-    designation: req.user?.role === 'admin' ? 'Administrator' : rank,
+    designation,
   };
 }
 

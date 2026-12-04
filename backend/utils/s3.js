@@ -27,7 +27,7 @@ function objectKey(entryId, field) {
  */
 const fs = require('fs');
 const path = require('path');
-const LOCAL_ROOT = path.join(__dirname, '..', 'uploads');
+const LOCAL_ROOT = process.env.LOCAL_UPLOAD_DIR || path.join(__dirname, '..', 'uploads');
 const isPlaceholder = (v) => !v || /^your[-_]/i.test(String(v));
 const useLocalStorage = () => process.env.STORAGE_DRIVER === 'local'
   || isPlaceholder(BUCKET) || isPlaceholder(process.env.AWS_ACCESS_KEY_ID) || isPlaceholder(process.env.AWS_SECRET_ACCESS_KEY);
