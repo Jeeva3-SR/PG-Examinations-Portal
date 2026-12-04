@@ -1,7 +1,10 @@
 # Pending items — what was built (branch `feature/pending-items`)
 
 This note lists each item from the task list, what it does now, and where the code is.
-Run `cd backend && npm test` for the 180 automated tests (unit + API tests with an in-memory model stub; no MongoDB needed).
+Tests (no MongoDB needed):
+- `cd backend && npm test` — 181 unit and API tests.
+- `npm run test:e2e` — the whole workflow over real HTTP (login → roles → timetable → course sync → student lists → seating → seat moves → duties → QP orders → ACoE letters) against an in-memory database that runs real mongoose (validation, hooks, unique indexes).
+- `npm run serve:memory` — the same in-memory backend on :5100 with demo data, a room-booking mock (:6100) and a timetable-module mock (:6200); logins are printed at startup. Point the frontend at it to click through without a database.
 
 ## Completed items, checked and hardened
 

@@ -10,7 +10,9 @@
     "format": "prettier --write \"**/*.js\"",
     "format:check": "prettier --check \"**/*.js\"",
     "mock:room-booking": "node dev/mockRoomBooking.js",
-    "seed:combined": "node dev/seedCombinedDb.js"
+    "seed:combined": "node dev/seedCombinedDb.js",
+    "test:e2e": "node --test tests/e2e/api-e2e.test.js",
+    "serve:memory": "node tests/e2e/serve-memory.js"
   },
   "keywords": [],
   "author": "",

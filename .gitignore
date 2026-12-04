@@ -89,3 +89,7 @@ coverage/
 # pnpm-lock.yaml
 # Local dev storage for uploaded files (used when S3 is not configured)
 backend/uploads/
+
+# e2e test working files
+backend/tests/e2e/uploads/
+backend/tests/e2e/.e2e-*
