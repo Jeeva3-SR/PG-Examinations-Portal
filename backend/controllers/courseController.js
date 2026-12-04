@@ -85,7 +85,12 @@ exports.deleteCourse = async (req, res) => {
 // GET /api/courses/combined/status — is the timetable module's combined DB configured?
 exports.combinedStatus = async (req, res) => {
   const config = combinedDb.getConfig();
-  res.json({ configured: combinedDb.isConfigured(), collection: config.collection, fields: config.fields });
+  res.json({
+    configured: combinedDb.isConfigured(),
+    source: config.uri ? 'database' : config.apiUrl ? 'api' : null,
+    collection: config.collection,
+    fields: config.fields,
+  });
 };
 
 // GET /api/courses/combined — read-only preview of the combined DB course list (item 5)

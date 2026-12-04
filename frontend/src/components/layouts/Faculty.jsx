@@ -63,6 +63,7 @@ const hodLinks = [
   { label: "HOD Dashboard", path: "/faculty/hod/dashboard", icon: Home },
   { label: "Consolidated Exams", path: "/faculty/hod/consolidated-exams", icon: BookOpen },
   { label: "Final Reports", path: "/faculty/hod/letters", icon: FileText },
+  { label: "Letters to ACoE", path: "/faculty/hod/acoe-letters", icon: Mail },
   { label: "Sign Off", path: "/faculty/hod/signoff", icon: Target },
   { label: "Reset Password", path: "/faculty/hod/reset-password", icon: Key },
 ];

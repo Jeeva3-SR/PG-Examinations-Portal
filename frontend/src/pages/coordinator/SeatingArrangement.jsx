@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import api from '../../lib/api';
 import { useNavigate } from 'react-router-dom';
 import { m } from 'framer-motion';
-import { Calendar, Clock, Building2, Users, AlertCircle, UserPlus } from 'lucide-react';
+import { Calendar, Clock, AlertCircle, UserPlus } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 
@@ -30,16 +30,6 @@ const containerVariants = {
   }
 };
 
-const itemVariants = {
-  hidden: { opacity: 0, y: 20 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: {
-      duration: 0.3
-    }
-  }
-};
 
 const SeatingArrangement = () => {
   const navigate = useNavigate();
@@ -47,7 +37,6 @@ const SeatingArrangement = () => {
   const [session, setSession] = useState('');
   const [rooms, setRooms] = useState([]);
   const [sessionDates, setSessionDates] = useState([]);
-  const [availableSessions, setAvailableSessions] = useState([]);
   const [arrangements, setArrangements] = useState([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);

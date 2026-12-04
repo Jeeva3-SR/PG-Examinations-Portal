@@ -17,6 +17,14 @@ const { sessionRank } = require('../utils/acoeLetters');
 const isValidDay = (value) => !value || /^\d{4}-\d{2}-\d{2}/.test(String(value)) && !Number.isNaN(new Date(String(value).slice(0, 10)).getTime());
 
 const TYPES = ['evaluation', 'invigilation'];
+const DEPARTMENT = process.env.DEPARTMENT_NAME || 'Computer Science and Engineering';
+
+// QP orders store the exam month as e.g. "DECEMBER 2026"
+const monthKey = (d) => {
+  const date = new Date(d);
+  return `${date.toLocaleString('en-US', { month: 'long', timeZone: 'UTC' }).toUpperCase()} ${date.getUTCFullYear()}`;
+};
+const dayKey = (d) => new Date(d).toISOString().slice(0, 10);
 
 function dateRange(from, to) {
   const range = {};
@@ -38,11 +46,16 @@ async function buildLetter({ type, from, to, examType }, req) {
     const exams = (await Exam.find(examQuery).sort({ date: 1 }).lean())
       .sort((a, b) => new Date(a.date) - new Date(b.date) || sessionRank(a.session) - sessionRank(b.session) || String(a.courseCode).localeCompare(String(b.courseCode)));
     const codes = [...new Set(exams.map((e) => e.courseCode))];
-    const [qpOrders, subjectAssignments, studentInputs] = await Promise.all([
+    const [allOrders, subjectAssignments, allInputs] = await Promise.all([
       QPOrder.find({ courseCode: { $in: codes } }).lean(),
       SubjectAssignment.find({ courseCode: { $in: codes } }).lean(),
       StudentInput.find({ courseCode: { $in: codes } }).lean(),
     ]);
+    // Only this exam period's QP setters and student counts (older sessions reuse course codes)
+    const months = new Set(exams.map((e) => monthKey(e.date)));
+    const qpOrders = allOrders.filter((o) => !o.examMonth || months.has(String(o.examMonth).trim().toUpperCase()));
+    const examDays = new Set(exams.map((e) => dayKey(e.date)));
+    const studentInputs = allInputs.filter((s) => !s.date || examDays.has(dayKey(s.date)));
     rows = buildEvaluationRows({ exams, qpOrders, subjectAssignments, studentInputs });
   } else {
     const dutyQuery = {};
@@ -63,7 +76,7 @@ async function buildLetter({ type, from, to, examType }, req) {
   const count = await AcoeLetter.countDocuments({ type, refNo: { $regex: `/${now.getUTCFullYear()}/` } });
   const refNo = makeRefNo(type, count, now);
   const signer = describeActor(req);
-  const letterText = buildLetterText({ type, rows, fromDate: from, toDate: to, refNo, signer });
+  const letterText = buildLetterText({ type, rows, fromDate: from, toDate: to, refNo, signer, department: DEPARTMENT });
   const subject = type === 'evaluation'
     ? 'PG examinations – Nomination of evaluators'
     : 'PG examinations – Invigilation duty allotment';

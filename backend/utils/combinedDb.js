@@ -12,8 +12,13 @@
  *        "department":"dept","semester":"sem","studentCount":"strength","type":"category",
  *        "college":"campus"}
  *
- * If COMBINED_DB_URI is not set the feature reports itself as "not configured"
- * and the portal keeps using its local Course collection.
+ * Alternatively, if the timetable module exposes an HTTP API instead of a database:
+ *   COMBINED_COURSES_API_URL      http://.../api/courses   (returns an array, or {courses|data: [...]})
+ *   COMBINED_COURSES_API_KEY      optional bearer token
+ * (the same COMBINED_COURSE_FIELDS map applies)
+ *
+ * If neither is set the feature reports itself as "not configured" and the
+ * portal keeps using its local Course collection.
  */
 const mongoose = require('mongoose');
 
@@ -41,13 +46,38 @@ function getConfig() {
   }
   return {
     uri: process.env.COMBINED_DB_URI || '',
+    apiUrl: process.env.COMBINED_COURSES_API_URL || '',
     collection: process.env.COMBINED_COURSES_COLLECTION || 'courses',
     fields,
   };
 }
 
 function isConfigured() {
-  return Boolean(getConfig().uri);
+  const { uri, apiUrl } = getConfig();
+  return Boolean(uri || apiUrl);
+}
+
+async function fetchFromApi(config) {
+  const headers = { Accept: 'application/json' };
+  if (process.env.COMBINED_COURSES_API_KEY) headers.Authorization = `Bearer ${process.env.COMBINED_COURSES_API_KEY}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const response = await fetch(config.apiUrl, { headers, signal: controller.signal });
+    if (!response.ok) {
+      const error = new Error(`Timetable module responded ${response.status}`);
+      error.statusCode = 502;
+      throw error;
+    }
+    const body = await response.json();
+    const list = Array.isArray(body) ? body : body.courses || body.data || [];
+    return list.map((doc) => mapCourse(doc, config.fields)).filter(Boolean);
+  } catch (error) {
+    if (!error.statusCode) error.statusCode = 502;
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function getConnection() {
@@ -79,9 +109,10 @@ function mapCourse(doc, fields = DEFAULT_FIELDS) {
 
 async function fetchCombinedCourses() {
   const config = getConfig();
+  if (!config.uri && config.apiUrl) return fetchFromApi(config);
   const conn = await getConnection();
   if (!conn) {
-    const error = new Error('Combined timetable database is not configured. Set COMBINED_DB_URI in backend/.env.');
+    const error = new Error('Combined timetable database is not configured. Set COMBINED_DB_URI (or COMBINED_COURSES_API_URL) in backend/.env.');
     error.statusCode = 503;
     throw error;
   }

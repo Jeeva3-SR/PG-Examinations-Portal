@@ -31,7 +31,8 @@ function letterPdf(letter) {
   doc.save(`${letter.refNo.replace(/[^\w-]+/g, '_')}.pdf`);
 }
 
-const AcoeLetters = () => {
+// readOnly: HoD view — list and download letters the coordinators sent
+const AcoeLetters = ({ readOnly = false }) => {
   const [type, setType] = useState('evaluation');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -103,7 +104,11 @@ const AcoeLetters = () => {
     <div className="max-w-6xl mx-auto p-6 space-y-6">
       <div>
         <h1 className="text-3xl font-bold text-gray-800">Letters to the ACoE</h1>
-        <p className="text-gray-500">Evaluation and invigilation letters are generated separately. No HoD approval is needed.</p>
+        <p className="text-gray-500">
+          {readOnly
+            ? 'Evaluation and invigilation letters sent to the ACoE by the coordinators.'
+            : 'Evaluation and invigilation letters are generated separately. No HoD approval is needed.'}
+        </p>
       </div>
 
       <div className="flex gap-2">
@@ -115,6 +120,7 @@ const AcoeLetters = () => {
         ))}
       </div>
 
+      {!readOnly && (
       <div className="bg-white rounded-xl shadow p-4 space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3 text-sm">
           <label className="flex flex-col gap-1">From date
@@ -159,6 +165,7 @@ const AcoeLetters = () => {
           </div>
         )}
       </div>
+      )}
 
       <div className="bg-white rounded-xl shadow p-4">
         <h2 className="text-lg font-semibold mb-3">Previous {type} letters</h2>

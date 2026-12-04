@@ -140,6 +140,7 @@ const AppContent = () => {
                 {/* Item 14: HoD approval of QP orders was removed */}
                 <Route path="hod/approve-qporders" element={<Navigate to="/faculty/hod/dashboard" replace />} />
                 <Route path="hod/letters" element={<Letters />} />
+                <Route path="hod/acoe-letters" element={<AcoeLetters readOnly />} />
                 <Route path="hod/signoff" element={<SignOff />} />
                 <Route path="hod/reset-password" element={<ResetPassword />} />
               </Route>
