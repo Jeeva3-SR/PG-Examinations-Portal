@@ -118,7 +118,8 @@ const AppContent = () => {
                 <Route path="coordinator/exams" element={<ExamView />} />
                 <Route path="coordinator/duties" element={<DutyAssignment />} />
                 <Route path="coordinator/claims" element={<Claims />} />
-                <Route path="coordinator/users" element={<UserManagement />} />
+                {/* User accounts are managed by the admin (single login); old link goes to the dashboard */}
+                <Route path="coordinator/users" element={<Navigate to="/faculty/coordinator/dashboard" replace />} />
                 <Route path="coordinator/seating-arrangement" element={<SeatingArrangement />} />
                 <Route path="coordinator/seating-plan" element={<SeatingPlan />} />
                 <Route path="coordinator/seat-map" element={<SeatMap />} />

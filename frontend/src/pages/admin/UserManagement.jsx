@@ -72,7 +72,7 @@ const UserManagement = () => {
 
   const handleStatusChange = async (userId, isActive) => {
     try {
-      await api.patch(`/api/auth/users/${userId}/status`, { isActive });
+      await api.patch(`/api/users/${userId}/status`, { isActive });
       setSuccess('User workspace access profile updated.');
       fetchUsers();
     } catch (error) {

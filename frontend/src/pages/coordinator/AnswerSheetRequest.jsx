@@ -42,8 +42,9 @@ const AnswerSheetRequest = () => {
                 // Check for latest evaluation letter
                 const evalRes = await api.get('/api/evaluation-letter/latest');
                 if (evalRes.data) {
-                    setEvalLetter(evalRes.data);
-                    setEvalLetterStatus(evalRes.data.status);
+                    setEvalLetter((prev) => (prev?.status === 'generated' && evalRes.data.status === 'rejected' ? prev : evalRes.data));
+                    // Don't overwrite a regenerated draft with the old rejected letter's status
+                    setEvalLetterStatus((prev) => (prev === 'Ready to Forward' && evalRes.data.status === 'rejected' ? prev : evalRes.data.status));
                 }
             } catch (error) {
                 // Ignore 404 errors, means no letter exists
@@ -55,8 +56,8 @@ const AnswerSheetRequest = () => {
                 // Check for latest advance requisition letter
                 const advReqRes = await api.get('/api/letters/advance-requisition/latest');
                 if (advReqRes.data) {
-                    setAdvReqLetter(advReqRes.data);
-                    setAdvReqLetterStatus(advReqRes.data.status);
+                    setAdvReqLetter((prev) => (prev?.status === 'generated' && advReqRes.data.status === 'rejected' ? prev : advReqRes.data));
+                    setAdvReqLetterStatus((prev) => (prev === 'Ready to Forward' && advReqRes.data.status === 'rejected' ? prev : advReqRes.data.status));
                 }
             } catch (error) {
                 if (error.response?.status !== 404) {
@@ -434,7 +435,7 @@ const AnswerSheetRequest = () => {
                 <div className="bg-white shadow-md rounded-lg p-6 mt-8">
                     <h2 className="text-xl font-semibold mb-2">Evaluation Letter</h2>
                     <div className="flex items-center gap-4">
-                        <button onClick={handleGenerateEvalLetter} disabled={evalLoading || evalLetterStatus !== 'Not Generated'}>Generate</button>
+                        <button onClick={handleGenerateEvalLetter} disabled={evalLoading || !['Not Generated', 'rejected'].includes(evalLetterStatus)}>{evalLetterStatus === 'rejected' ? 'Regenerate' : 'Generate'}</button>
                         <button onClick={handleForwardEvalLetter} disabled={evalLoading || evalLetterStatus !== 'Ready to Forward'}>Forward to HOD</button>
                         <button onClick={handleDownloadEvalLetter} disabled={evalLetterStatus !== 'approved'}>Download PDF</button>
                     </div>
@@ -446,7 +447,7 @@ const AnswerSheetRequest = () => {
                 <div className="bg-white shadow-md rounded-lg p-6 mt-8">
                     <h2 className="text-xl font-semibold mb-2">Advance Requisition Letter for PG Claims</h2>
                      <div className="flex items-center gap-4">
-                        <button onClick={handleGenerateAdvReqLetter} disabled={advReqLoading || advReqLetterStatus !== 'Not Generated'}>Generate</button>
+                        <button onClick={handleGenerateAdvReqLetter} disabled={advReqLoading || !['Not Generated', 'rejected'].includes(advReqLetterStatus)}>{advReqLetterStatus === 'rejected' ? 'Regenerate' : 'Generate'}</button>
                         <button onClick={handleForwardAdvReqLetter} disabled={advReqLoading || advReqLetterStatus !== 'Ready to Forward'}>Forward to HOD</button>
                         <button onClick={handleDownloadAdvReqLetter} disabled={advReqLetterStatus !== 'approved'}>Download PDF</button>
                     </div>

@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import useAuthStore from '../../store/useAuthStore';
+import api from '../../lib/api';
 
-const summaryMetrics = [
-  { label: "Assigned Courses", value: "02", color: "text-indigo-600 bg-indigo-50 border-indigo-100", icon: "📚", path: "/faculty/assigned-courses" },
-  { label: "Active QP Orders", value: "01", color: "text-emerald-600 bg-emerald-50 border-emerald-100", icon: "📄", path: "/faculty/qp-orders" },
-  { label: "Invigilation Duties", value: "04", color: "text-amber-600 bg-amber-50 border-amber-100", icon: "👥", path: "/faculty/invigilation-duty" },
+// Counts are loaded for the logged-in faculty (they used to be hard-coded)
+const METRICS = [
+  { key: 'courses', label: "Assigned Courses", color: "text-indigo-600 bg-indigo-50 border-indigo-100", icon: "📚", path: "/faculty/assigned-courses" },
+  { key: 'qp', label: "Active QP Orders", color: "text-emerald-600 bg-emerald-50 border-emerald-100", icon: "📄", path: "/faculty/qp-orders" },
+  { key: 'duties', label: "Invigilation Duties", color: "text-amber-600 bg-amber-50 border-amber-100", icon: "👥", path: "/faculty/invigilation-duty" },
 ];
 
 const quickActions = [
@@ -24,6 +26,20 @@ const FacultyDashboard = () => {
 
   const facultyName = user?.name || 'Faculty Member';
   const facultyId = user?.facultyId || '';
+  const [counts, setCounts] = useState({});
+
+  useEffect(() => {
+    if (!facultyId) return;
+    const pad = (n) => String(n).padStart(2, '0');
+    const load = (key, url, pick) => api.get(url)
+      .then((res) => setCounts((prev) => ({ ...prev, [key]: pad(pick(res.data)) })))
+      .catch(() => setCounts((prev) => ({ ...prev, [key]: '–' })));
+    load('courses', '/api/subject-assignments', (d) => (Array.isArray(d) ? d.filter((a) => a.facultyId === facultyId).length : 0));
+    load('qp', `/api/qporders/${encodeURIComponent(facultyId)}`, (d) => (Array.isArray(d) ? d.filter((o) => o.status !== 'Rejected').length : 0));
+    load('duties', `/api/duties/faculty/${encodeURIComponent(facultyId)}`, (d) => (Array.isArray(d) ? d.length : 0));
+  }, [facultyId]);
+
+  const summaryMetrics = METRICS.map((m) => ({ ...m, value: counts[m.key] ?? '…' }));
   const dept = user?.department || 'CSE department';
 
   useEffect(() => {

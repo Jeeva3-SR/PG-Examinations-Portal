@@ -143,9 +143,11 @@ const getSeatOrder = (seats = [], strategy, studentCount = Infinity) => {
 
   if (normalized === 'spread') {
     // Prefer one student per bench, spaced out; only use second seats if needed.
-    const firstSeats = [...benchGroups.map((group) => group.seats[0]), ...standaloneSeats]
+    const emptyBenches = benchGroups.filter((group) => !group.seats.some((s) => s.busyBench));
+    const sharedSeats = benchGroups.filter((group) => group.seats.some((s) => s.busyBench)).flatMap((group) => group.seats);
+    const firstSeats = [...emptyBenches.map((group) => group.seats[0]), ...standaloneSeats]
       .sort((a, b) => a.y - b.y || a.x - b.x);
-    const secondSeats = benchGroups.flatMap((group) => group.seats.slice(1));
+    const secondSeats = [...emptyBenches.flatMap((group) => group.seats.slice(1)), ...sharedSeats];
     if (studentCount <= firstSeats.length) return spreadPick(firstSeats, studentCount);
     return [...firstSeats, ...spreadPick(secondSeats, studentCount - firstSeats.length)];
   }
@@ -168,9 +170,13 @@ const freeSeats = (layoutElements, strategy, occupiedSeats = []) => {
   const occupied = new Set((occupiedSeats || []).map(String));
   const pool = buildSeatPool(layoutElements);
   const isTaken = (s) => occupied.has(s.label) || occupied.has(s.id);
-  if (normalizeStrategy(strategy) !== 'one-student-per-bench') return pool.filter((s) => !isTaken(s));
   const busyBenches = new Set(pool.filter((s) => s.benchId && isTaken(s)).map((s) => s.benchId));
-  return pool.filter((s) => !isTaken(s) && !(s.benchId && busyBenches.has(s.benchId)));
+  const normalized = normalizeStrategy(strategy);
+  if (normalized === 'one-student-per-bench') {
+    return pool.filter((s) => !isTaken(s) && !(s.benchId && busyBenches.has(s.benchId)));
+  }
+  // Spread: seats next to another course's student are used only after empty benches
+  return pool.filter((s) => !isTaken(s)).map((s) => (s.benchId && busyBenches.has(s.benchId) ? { ...s, busyBench: true } : s));
 };
 
 const buildCategoryQueues = (students, sortByRegNo) => {

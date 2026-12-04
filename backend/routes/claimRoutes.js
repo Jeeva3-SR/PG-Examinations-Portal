@@ -12,6 +12,8 @@ router.get('/', requireRole('coordinator', 'hod'), ctrl.getAllClaims);
 router.post('/', coordinator, ctrl.addClaim);
 
 // Update a claim
+// HoD sign-off (must come before '/:id')
+router.patch('/hod-decision/:claimId', requireRole('hod'), ctrl.hodDecision);
 router.patch('/:id', coordinator, ctrl.updateClaim);
 
 // Delete a claim
@@ -44,6 +46,10 @@ router.get('/forwarded-advance-letter', auth, ctrl.getForwardedAdvanceLetters);
 
 // Get all types of claims
 router.get('/all', requireRole('coordinator', 'hod'), ctrl.getAllTypesOfClaims);
+
+// Faculty: own claims and "request release" (Release Claim page)
+router.get('/mine', requireRole('faculty', 'admin'), ctrl.getMyClaims);
+router.post('/request-release', requireRole('faculty', 'admin'), ctrl.requestRelease);
 
 // Patch (upsert) a claim by claimId
 router.patch('/:claimId', coordinator, ctrl.patchClaim);

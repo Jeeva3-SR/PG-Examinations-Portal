@@ -127,6 +127,7 @@ const UnifiedLogin = () => {
               </label>
               <div className="relative">
                 <select
+                  aria-label="Login as"
                   value={role}
                   onChange={handleRoleChange}
                   className="w-full appearance-none bg-slate-50/50 border border-slate-200 focus:border-indigo-500 focus:bg-white rounded-xl py-3 px-4 text-slate-800 font-medium shadow-sm transition-all duration-200 outline-none focus:ring-2 focus:ring-indigo-100"

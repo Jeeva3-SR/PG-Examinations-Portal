@@ -139,7 +139,7 @@ const DutyAssignment = () => {
             setAllAssignedDuties(prev => [...prev, ...response.data]);
             setSelectedFacultyByRoom(prev => ({ ...prev, [room]: '' }));
         } catch (error) {
-            setError('Failed to assign duty.');
+            setError(error.response?.data?.message || 'Failed to assign duty.');
             console.error(error);
         } finally {
             setIsLoading(false);
@@ -157,9 +157,12 @@ const DutyAssignment = () => {
                 delete newMap[dutyId];
                 return newMap;
             });
-            try {
-                await api.delete(`/api/duties/completed-duties/${dutyId}`);
-            } catch {}
+            // Clear its completed-duty record only if it was marked
+            if (statusMap[dutyId]) {
+                try {
+                    await api.delete(`/api/duties/completed-duties/${dutyId}`);
+                } catch {}
+            }
         } catch (error) {
             setError('Failed to remove duty.');
             console.error(error);

@@ -185,55 +185,69 @@ exports.getForwardedAdvanceLetters = async (req, res) => {
     }
 }
 
+/** All claims a faculty (or everyone) is due, with saved amounts/status/requests overlaid. */
+async function buildClaimList(facultyId = null) {
+  const byFaculty = facultyId ? { facultyId } : {};
+  const [qpSetters, completedDuties, arrearQPs] = await Promise.all([
+    AssignedQPSetter.find(byFaculty).lean(),
+    CompletedDuty.find({ ...byFaculty, status: 'completed' }).lean(),
+    QPOrder.find({ ...byFaculty, type: 'arrear' }).lean(),
+  ]);
+  const derived = [
+    ...qpSetters.map((d) => ({ claimId: `QP-${d._id}`, facultyId: d.facultyId, facultyName: d.facultyName, dutyType: 'QP Setting', amount: null, status: 'Pending' })),
+    ...completedDuties.map((d) => ({ claimId: `INV-${d._id}`, facultyId: d.facultyId, facultyName: d.facultyName, dutyType: 'Invigilation', amount: null, status: 'Pending' })),
+    ...arrearQPs.map((d) => ({ claimId: `EV-${d._id}`, facultyId: d.facultyId, facultyName: d.facultyName, dutyType: 'Evaluation (Arrear)', amount: null, status: 'Pending' })),
+  ];
+  // Saved claims overlay sign-offs, amounts and release requests (they used to be lost on reload)
+  const saved = await Claim.find({ claimId: { $in: derived.map((c) => c.claimId) } }).lean();
+  const savedById = new Map(saved.map((c) => [c.claimId, c]));
+  return derived.map((c) => {
+    const s = savedById.get(c.claimId);
+    return s ? { ...c, amount: s.amount || c.amount, status: s.status, releaseRequestedAt: s.releaseRequestedAt || null } : c;
+  });
+}
+
 exports.getAllTypesOfClaims = async (req, res) => {
   try {
-    // QP Setting claims
-    const qpSetters = await AssignedQPSetter.find({});
-    const qpSetterClaims = qpSetters.map(d => ({
-      claimId: `QP-${d._id}`,
-      facultyId: d.facultyId,
-      facultyName: d.facultyName,
-      dutyType: 'QP Setting',
-      amount: null,
-      status: 'Pending',
-    }));
-
-    // Invigilation claims
-    const completedDuties = await CompletedDuty.find({ status: 'completed' });
-    const invigilationClaims = completedDuties.map(d => ({
-      claimId: `INV-${d._id}`,
-      facultyId: d.facultyId,
-      facultyName: d.facultyName,
-      dutyType: 'Invigilation',
-      amount: null,
-      status: 'Pending',
-    }));
-
-    // Evaluation (Arrear) claims
-    const arrearQPs = await QPOrder.find({ type: 'arrear' });
-    const evaluationClaims = arrearQPs.map(d => ({
-      claimId: `EV-${d._id}`,
-      facultyId: d.facultyId,
-      facultyName: d.facultyName,
-      dutyType: 'Evaluation (Arrear)',
-      amount: null,
-      status: 'Pending',
-    }));
-
-    // Merge all, then overlay saved claims so sign-offs and amounts aren't lost on reload
-    const derived = [...qpSetterClaims, ...invigilationClaims, ...evaluationClaims];
-    const saved = await Claim.find({ claimId: { $in: derived.map((c) => c.claimId) } }).lean();
-    const savedById = new Map(saved.map((c) => [c.claimId, c]));
-    const allClaims = derived.map((c) => {
-      const s = savedById.get(c.claimId);
-      return s ? { ...c, amount: s.amount, status: s.status } : c;
-    });
-    res.json(allClaims);
+    res.json(await buildClaimList());
   } catch (error) {
     console.error('Error fetching all claims:', error);
     res.status(500).json({ message: 'Server error while fetching all claims.' });
   }
 }
+
+// GET /api/claims/mine — the logged-in faculty's claims (Release Claim page)
+exports.getMyClaims = async (req, res) => {
+  try {
+    const me = req.faculty?.facultyId || req.user.userId;
+    res.json(await buildClaimList(me));
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+// POST /api/claims/request-release — faculty asks for their pending claims to be released
+exports.requestRelease = async (req, res) => {
+  try {
+    const me = req.faculty?.facultyId || req.user.userId;
+    const mine = (await buildClaimList(me)).filter((c) => c.status === 'Pending' && !c.releaseRequestedAt);
+    if (!mine.length) return res.status(400).json({ message: 'You have no pending claims to request.' });
+    const now = new Date();
+    await Claim.bulkWrite(mine.map((c) => ({
+      updateOne: {
+        filter: { claimId: c.claimId },
+        update: {
+          $set: { releaseRequestedAt: now },
+          $setOnInsert: { claimId: c.claimId, facultyId: c.facultyId, facultyName: c.facultyName, dutyType: c.dutyType, status: 'Pending', amount: 0 },
+        },
+        upsert: true,
+      },
+    })), { ordered: false });
+    res.json({ message: `Release requested for ${mine.length} claim(s). The coordinator will sign them off.`, requested: mine.length });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
 
 exports.patchClaim = async (req, res) => {
   try {
@@ -276,3 +290,31 @@ exports.getAdvanceClaimAmount = async (req, res) => {
     res.status(500).json({ message: 'Server error fetching advance claim.' });
   }
 }
+
+
+/**
+ * PATCH /api/claims/hod-decision/:claimId { decision: 'Approved' | 'Not Approved' }
+ * HoD's final sign-off on a claim the coordinator has already signed off.
+ */
+exports.hodDecision = async (req, res) => {
+  try {
+    const { decision } = req.body || {};
+    if (!['Approved', 'Not Approved'].includes(decision)) {
+      return res.status(400).json({ message: "decision must be 'Approved' or 'Not Approved'" });
+    }
+    // Conditional update: two simultaneous decisions can't both win
+    const claim = await Claim.findOneAndUpdate(
+      { claimId: String(req.params.claimId), status: 'Signed Off' },
+      { $set: { status: decision } },
+      { new: true },
+    );
+    if (!claim) {
+      const exists = await Claim.findOne({ claimId: String(req.params.claimId) }, 'status').lean();
+      if (!exists) return res.status(404).json({ message: 'Claim not found' });
+      return res.status(409).json({ message: `Claim is ${exists.status}; only claims signed off by the coordinator can be decided.` });
+    }
+    return res.json(claim);
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+};

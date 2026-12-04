@@ -52,7 +52,9 @@ exports.addInput = async (req, res) => {
       courseName: req.body.courseName,
       cegRegular, cegArrear, mitRegular, mitArrear,
       totalRegular, totalArrear, total, totalCEG, totalMIT,
-      date, session: req.body.session
+      date, session: req.body.session,
+      // Link to the exam it was entered for (opened from "Enter Students")
+      examRef: /^[a-f\d]{24}$/i.test(String(req.body.examRef || '')) ? req.body.examRef : undefined,
     });
 
     console.log('Creating student input:', studentInput);
@@ -126,6 +128,7 @@ exports.updateInput = async (req, res) => {
     // Only editable fields; file keys/statuses change through the upload/status endpoints.
     // Saving the document (not findByIdAndUpdate) re-runs the totals calculation.
     const EDITABLE = ['specialization', 'courseCode', 'courseName', 'cegRegular', 'cegArrear', 'mitRegular', 'mitArrear', 'date', 'session'];
+    if (/^[a-f\d]{24}$/i.test(String(req.body.examRef || ''))) EDITABLE.push('examRef');
     EDITABLE.forEach((field) => {
       if (req.body[field] !== undefined) entry[field] = req.body[field];
     });
