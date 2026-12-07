@@ -87,7 +87,7 @@ exports.combinedStatus = async (req, res) => {
   const config = combinedDb.getConfig();
   res.json({
     configured: combinedDb.isConfigured(),
-    source: config.uri ? 'database' : config.apiUrl ? 'api' : null,
+    source: config.pgUrl ? 'postgres' : config.uri ? 'database' : config.apiUrl ? 'api' : null,
     collection: config.collection,
     fields: config.fields,
   });

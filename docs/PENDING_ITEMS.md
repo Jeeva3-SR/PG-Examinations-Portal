@@ -21,7 +21,7 @@ Tests (no MongoDB needed):
 |---|------|--------------|------|
 | 2 | Multiple exam types | `exams.examType`: Regular, Arrear, Supplementary, Re-Exam. Part of the unique key (a regular and an arrear paper can share a slot). Startup migration drops the old index. | `models/Exam.js`, `utils/examHelpers.js`, `ExamView.jsx` |
 | 3.1 | If >1 coordinator: 1 Coordinator, others Assistant | `faculties.coordinatorRank` = chief / assistant. First coordinator is chief; admin can "Make Chief". History records Coordinator / Assistant Coordinator. Signatures on documents show the title. | `utils/coordinatorRanks.js`, `controllers/roleAssignmentController.js`, `UserAssignments.jsx` |
-| 5 | Course list from the combined DB (timetable module) | Set `COMBINED_DB_URI` (+ optional `COMBINED_COURSE_FIELDS` field map). Exam Management → Auto-generate → "Sync courses from timetable module", or generate straight from it. | `utils/combinedDb.js`, `GET /api/courses/combined`, `POST /api/courses/sync-combined` |
+| 5 | Course list from the combined DB (timetable module) | The timetable module is PostgreSQL: set `COMBINED_PG_URL` (optional `COMBINED_PROGRAM_LEVEL`, `COMBINED_ACADEMIC_YEAR`). It reads active `main_app_course_assignment` rows for PG programmes in the current term, with head counts from `main_app_student_profile`. (MongoDB `COMBINED_DB_URI` / HTTP API also supported.) Exam Management → Auto-generate → "Sync courses from timetable module", or generate straight from it. | `utils/combinedDb.js`, `GET /api/courses/combined`, `POST /api/courses/sync-combined` |
 | 6 | Auto-generate and edit timetable | Pick dates, FN/AN, holidays, Saturdays, minimum gap, max candidates per slot. Same specialization never twice on one day; arrear paper goes in the same slot as its regular paper. Result opens in the editable preview table; nothing is saved until Commit. | `utils/timetableGenerator.js`, `POST /api/exams/auto-generate`, `TimetableUpload.jsx` |
 | 7 | Session → Exam | Remaining links/labels fixed (old `/sessions` dashboard card). Data was already renamed by the startup migration. | `pages/coordinator/Dashboard.jsx` |
 | 8 | Auto-generate for existing courses | "Only courses not yet scheduled" keeps the current timetable and fills in the rest; commit with "Add to the existing timetable" (`mode: 'append'`) never wipes exams. | `examController.commitTimetableUpload` |
@@ -56,7 +56,7 @@ Tests (no MongoDB needed):
   - an HTTP API: set `COMBINED_COURSES_API_URL` (array of courses, or `{courses: [...]}`), with the same field map.
 
 ## New environment variables (`backend/.env.example`)
-`COMBINED_DB_URI`, `COMBINED_COURSES_COLLECTION`, `COMBINED_COURSE_FIELDS`, `COMBINED_COURSES_API_URL`, `COMBINED_COURSES_API_KEY`, `ROOM_BOOKING_API_URL`, `ROOM_BOOKING_API_KEY`, `ACOE_EMAIL`, `DEPARTMENT_NAME`, `STORAGE_DRIVER`.
+`COMBINED_PG_URL`, `COMBINED_PROGRAM_LEVEL`, `COMBINED_ACADEMIC_YEAR`, `COMBINED_COURSES_SQL`, `COMBINED_DB_URI`, `COMBINED_COURSES_COLLECTION`, `COMBINED_COURSE_FIELDS`, `COMBINED_COURSES_API_URL`, `COMBINED_COURSES_API_KEY`, `ROOM_BOOKING_API_URL`, `ROOM_BOOKING_API_KEY`, `ACOE_EMAIL`, `DEPARTMENT_NAME`, `STORAGE_DRIVER`.
 
 ## Still depends on the other teams
 - The real timetable module and room booking module aren't in this repo. The adapters follow the contracts above and are tested against stand-ins; confirm the real field names / response shape with those teams.
