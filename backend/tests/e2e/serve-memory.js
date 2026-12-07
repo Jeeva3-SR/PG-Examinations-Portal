@@ -8,8 +8,10 @@
  *   API ............ http://localhost:5100/api            (PORT)
  *   Room booking ... http://localhost:6100/api/bookings   (MOCK_ROOM_BOOKING_PORT; repo's backend/dev/mockRoomBooking.js, in-process)
  *                    bookings file: tests/e2e/bookings.json (MOCK_BOOKINGS_FILE; re-read on every request)
- *   Timetable-module course API (mock, custom field names) ... http://localhost:6200/api/timetable/courses
- *                    (COMBINED_MOCK_PORT; only started when COMBINED_COURSES_API_URL is not already set)
+ *   Timetable module ... in-memory PostgreSQL (pg-mem) with the module's real tables
+ *                    (dev/timetable-postgres/schema.sql + sample.sql), read through the same
+ *                    COMBINED_PG_URL code path as production. COMBINED_MOCK=api starts the old
+ *                    HTTP mock on COMBINED_MOCK_PORT (6200) instead.
  *   Frontend: point CRA's proxy / REACT_APP_API_URL at http://localhost:5100
  *
  * SEEDED LOGINS (POST /api/login {email, password}):
@@ -28,7 +30,7 @@
  *   201 (lab, seats S1..S30, no benches), 301 (capacity 20, NO layout),
  *   2 subject assignments. No exams: generate them through Exam Management.
  *
- * OTHER ENV: COMBINED_MOCK=0 (do not start/configure the timetable mock), MEMDB_LATENCY_MS=n (random 0..n ms
+ * OTHER ENV: COMBINED_MOCK=0 (no timetable module), COMBINED_MOCK=api (HTTP mock), MEMDB_LATENCY_MS=n (random 0..n ms
  *   per DB op, to surface read-then-write races), MEMDB_DEBUG=1 (log every collection op), QA_UPLOADS_DIR.
  *
  * QA-only helpers (outside /api, not part of the product):
@@ -61,7 +63,15 @@ process.env.ROOM_BOOKING_API_URL = process.env.ROOM_BOOKING_API_URL || `http://1
 delete process.env.COMBINED_DB_URI;
 delete process.env.EMAIL_USER; delete process.env.EMAIL_PASS;
 // COMBINED_MOCK=0 leaves the timetable-module integration unconfigured (api-e2e.test.js configures it at runtime via /__qa/env)
-const START_COMBINED_MOCK = !process.env.COMBINED_COURSES_API_URL && process.env.COMBINED_MOCK !== '0';
+const COMBINED_MODE = process.env.COMBINED_MOCK || 'postgres';
+const USE_PG_DEMO = COMBINED_MODE === 'postgres' && !process.env.COMBINED_COURSES_API_URL;
+const START_COMBINED_MOCK = COMBINED_MODE === 'api' && !process.env.COMBINED_COURSES_API_URL;
+if (USE_PG_DEMO) {
+  process.env.COMBINED_PG_URL = 'pg-mem://timetable-demo';
+  delete process.env.COMBINED_COURSES_API_URL;
+} else {
+  delete process.env.COMBINED_PG_URL;
+}
 if (START_COMBINED_MOCK) {
   process.env.COMBINED_COURSES_API_URL = `http://127.0.0.1:${COMBINED_PORT}/api/timetable/courses`;
   process.env.COMBINED_COURSE_FIELDS = process.env.COMBINED_COURSE_FIELDS || JSON.stringify({
@@ -247,12 +257,18 @@ async function start() {
   const bookingSrv = createServer();
   await new Promise((r) => bookingSrv.listen(BOOKING_PORT, '127.0.0.1', r));
   const combinedSrv = START_COMBINED_MOCK ? await startCombinedMock(COMBINED_PORT) : null;
+  if (USE_PG_DEMO) {
+    const { createDemoPool } = breq('./dev/timetable-postgres/demoPool.js');
+    breq('./utils/combinedDb').setPgPool(createDemoPool());
+  }
   const apiSrv = await new Promise((r) => { const s = outer.listen(PORT, () => r(s)); });
 
   console.log('\n=== PG Examinations Portal — in-memory backend ===');
   console.log(`API            http://localhost:${PORT}/api`);
   console.log(`Room booking   ${process.env.ROOM_BOOKING_API_URL}  (file ${process.env.MOCK_BOOKINGS_FILE})`);
-  console.log(`Timetable API  ${process.env.COMBINED_COURSES_API_URL}${combinedSrv ? ' (mock)' : ''}`);
+  console.log(USE_PG_DEMO
+    ? 'Timetable DB   in-memory PostgreSQL with the timetable module\'s tables (dev/timetable-postgres)'
+    : `Timetable API  ${process.env.COMBINED_COURSES_API_URL || 'not configured'}${combinedSrv ? ' (mock)' : ''}`);
   console.log(`Uploads        ${process.env.QA_UPLOADS_DIR}`);
   console.log(`server.js migration ran: ${migrated}`);
   console.log('Logins:');

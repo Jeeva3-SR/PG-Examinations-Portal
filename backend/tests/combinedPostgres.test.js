@@ -1,75 +1,79 @@
-// Item 5 with the timetable module's PostgreSQL schema (main_app_* tables), run on pg-mem.
+// Item 5 against the timetable module's PostgreSQL tables (dev/timetable-postgres/schema.sql +
+// sample.sql), run on pg-mem — the same database `npm run serve:memory` uses.
 const test = require('node:test');
 const assert = require('node:assert');
-const { newDb } = require('pg-mem');
 const combinedDb = require('../utils/combinedDb');
+const { createDemoPool } = require('../dev/timetable-postgres/demoPool');
 
-function buildDb() {
-  const db = newDb();
-  db.public.none(`
-    CREATE TABLE main_app_academicyear (id BIGINT PRIMARY KEY, year VARCHAR(10));
-    CREATE TABLE main_app_semester (id BIGINT PRIMARY KEY, academic_year_id INT, semester_number INT, start_date DATE, end_date DATE);
-    CREATE TABLE main_app_program (id BIGINT PRIMARY KEY, code VARCHAR(20), name VARCHAR(200), degree VARCHAR(10), level VARCHAR(5), specialization VARCHAR(200));
-    CREATE TABLE main_app_programbatch (id BIGINT PRIMARY KEY, academic_year_id INT, program_id INT, year_of_study INT, batch_name VARCHAR(10), capacity INT, is_active BOOLEAN);
-    CREATE TABLE main_app_course (course_code VARCHAR(10) PRIMARY KEY, title VARCHAR(200), is_placeholder BOOLEAN);
-    CREATE TABLE main_app_course_assignment (id BIGINT PRIMARY KEY, course_id VARCHAR(10), faculty_id INT, batch_id INT, academic_year_id INT, semester_id INT, is_active BOOLEAN);
-    CREATE TABLE main_app_admissionbatch (id BIGINT PRIMARY KEY, program_id INT, admission_year INT);
-    CREATE TABLE main_app_student_profile (id BIGINT PRIMARY KEY, register_no VARCHAR(10), admission_batch_id INT, batch_label VARCHAR(10), status VARCHAR(15), current_sem INT);
-  `);
-  const today = new Date();
-  const iso = (d) => d.toISOString().slice(0, 10);
-  const start = iso(new Date(today.getTime() - 100 * 864e5));
-  const end = iso(new Date(today.getTime() + 20 * 864e5));
-  db.public.none(`
-    INSERT INTO main_app_academicyear VALUES (5, '2026-27'), (4, '2025-26');
-    INSERT INTO main_app_semester VALUES (8, 5, 1, '${start}', '${end}'), (3, 4, 1, '2025-07-01', '2025-11-30');
-    INSERT INTO main_app_program VALUES
-      (6, 'MECSE', 'Computer Science and Engineering', 'ME', 'PG', NULL),
-      (7, 'MEBDA', 'Computer Science and Engineering', 'ME', 'PG', 'Big Data Analytics'),
-      (1, 'CSE',   'Computer Science and Engineering', 'BE', 'UG', NULL);
-    INSERT INTO main_app_programbatch VALUES (21, 5, 6, 1, 'P', 30, true), (22, 5, 7, 1, 'Q', 25, true), (23, 5, 1, 3, 'N', 60, true), (20, 4, 6, 1, 'P', 30, true);
-    INSERT INTO main_app_course VALUES ('CP4151','Advanced Data Structures',false), ('BD4101','Big Data Platforms',false), ('PEC-01','Elective I',true), ('CS3401','Algorithms',false);
-    INSERT INTO main_app_course_assignment VALUES
-      (1,'CP4151',15,21,5,8,true), (2,'CP4151',16,22,5,8,true),   -- same course, two PG programmes
-      (3,'BD4101',15,22,5,8,true),
-      (4,'PEC-01',15,21,5,8,true),                                -- placeholder: skipped
-      (5,'CS3401',15,23,5,8,true),                                -- UG: skipped by default
-      (6,'BD4101',15,22,5,8,false),                               -- inactive: skipped
-      (7,'XX9999',15,20,4,3,true);                                -- old term: skipped
-    INSERT INTO main_app_course VALUES ('XX9999','Old course',false);
-    INSERT INTO main_app_admissionbatch VALUES (1, 6, 2026), (2, 7, 2026);
-    INSERT INTO main_app_student_profile VALUES
-      (1,'2026100001',1,'P','ACTIVE',1), (2,'2026100002',1,'P','ACTIVE',1), (3,'2026100003',1,'P','DROPPED',1),
-      (4,'2026200001',2,'Q','ACTIVE',1), (5,'2026200002',2,'Q','ACTIVE',1), (6,'2026200003',2,'Q','ACTIVE',1);
-  `);
-  const { Client } = db.adapters.createPg();
-  return new Client();
-}
+const ENV_KEYS = ['COMBINED_ACADEMIC_YEAR', 'COMBINED_PROGRAM_LEVEL', 'COMBINED_COURSES_SQL', 'DEPARTMENT_NAME'];
+const clearEnv = () => ENV_KEYS.forEach((k) => delete process.env[k]);
+const fetchAll = () => combinedDb.fetchFromPostgres({}, { client: createDemoPool() });
+const SPEC = {
+  CSE: 'M.E. Computer Science and Engineering',
+  BDA: 'M.E. Computer Science and Engineering (Big Data Analytics)',
+  SE: 'M.E. Software Engineering',
+};
 
-test('reads current PG courses from the timetable module schema', async () => {
-  delete process.env.COMBINED_ACADEMIC_YEAR; delete process.env.COMBINED_PROGRAM_LEVEL; delete process.env.COMBINED_COURSES_SQL;
-  const client = buildDb();
-  const courses = await combinedDb.fetchFromPostgres({}, { client });
-  const byCode = Object.fromEntries(courses.map((c) => [c.courseCode, c]));
-  assert.deepStrictEqual(Object.keys(byCode).sort(), ['BD4101', 'CP4151']);
-  assert.strictEqual(byCode.CP4151.courseName, 'Advanced Data Structures');
-  assert.strictEqual(byCode.CP4151.studentCount, 5);             // 2 active in P + 3 in Q
-  assert.strictEqual(byCode.CP4151.specialization, 'Big Data Analytics / MECSE');
+test('reads the current term\'s PG courses from the sample timetable database', async () => {
+  clearEnv();
+  const byCode = Object.fromEntries((await fetchAll()).map((c) => [c.courseCode, c]));
+  assert.deepStrictEqual(Object.keys(byCode).sort(),
+    ['BD4151', 'CP4151', 'CP4152', 'CP4351', 'CP4352', 'MA4151', 'SE4151', 'SE4152']);
+  // placeholder PEC-01, UG CS3401, last year's CP4099 are skipped
+  assert.strictEqual(byCode.CP4151.courseName, 'Advanced Data Structures and Algorithms');
+  assert.strictEqual(byCode.CP4151.specialization, `${SPEC.CSE} / ${SPEC.BDA}`);
+  assert.strictEqual(byCode.CP4151.studentCount, 11 + 8);       // dropped student not counted
+  assert.strictEqual(byCode.MA4151.studentCount, 11 + 8 + 9);   // shared by three programmes
+  assert.strictEqual(byCode.BD4151.studentCount, 8);            // inactive duplicate not added
+  assert.strictEqual(byCode.SE4151.specialization, SPEC.SE);
+  assert.strictEqual(byCode.SE4151.department, 'Computer Science and Engineering');
+  assert.strictEqual(byCode.CP4351.semester, '3');
+  assert.strictEqual(byCode.CP4351.studentCount, 10);
   assert.strictEqual(byCode.CP4151.department, 'Computer Science and Engineering');
-  assert.strictEqual(byCode.CP4151.semester, '1');
   assert.strictEqual(byCode.CP4151.type, 'Regular');
-  assert.strictEqual(byCode.BD4101.studentCount, 3);
+});
+
+test('department comes from DEPARTMENT_NAME when set', async () => {
+  clearEnv();
+  process.env.DEPARTMENT_NAME = 'Department of Computer Science and Engineering';
+  const courses = await fetchAll();
+  assert.ok(courses.every((c) => c.department === 'Department of Computer Science and Engineering'));
+  clearEnv();
 });
 
 test('academic year and level overrides', async () => {
+  clearEnv();
   process.env.COMBINED_ACADEMIC_YEAR = '2025-26';
-  let courses = await combinedDb.fetchFromPostgres({}, { client: buildDb() });
-  assert.deepStrictEqual(courses.map((c) => c.courseCode), ['XX9999']);
-  delete process.env.COMBINED_ACADEMIC_YEAR;
+  assert.deepStrictEqual((await fetchAll()).map((c) => c.courseCode), ['CP4099']);
+  clearEnv();
   process.env.COMBINED_PROGRAM_LEVEL = 'ALL';
-  courses = await combinedDb.fetchFromPostgres({}, { client: buildDb() });
-  assert.ok(courses.some((c) => c.courseCode === 'CS3401'));
-  delete process.env.COMBINED_PROGRAM_LEVEL;
+  assert.ok((await fetchAll()).some((c) => c.courseCode === 'CS3401'));
+  process.env.COMBINED_PROGRAM_LEVEL = 'UG';
+  assert.deepStrictEqual((await fetchAll()).map((c) => c.courseCode), ['CS3401']);
+  clearEnv();
+});
+
+test('custom SQL override', async () => {
+  clearEnv();
+  process.env.COMBINED_COURSES_SQL = `SELECT course_code AS "courseCode", title AS "courseName", 7 AS "studentCount"
+    FROM main_app_course WHERE is_placeholder = false AND course_code LIKE 'SE%'`;
+  const courses = await fetchAll();
+  assert.deepStrictEqual(courses.map((c) => c.courseCode).sort(), ['SE4151', 'SE4152']);
+  assert.strictEqual(courses[0].studentCount, 7);
+  clearEnv();
+});
+
+test('a query error is reported as 502, not a crash', async () => {
+  clearEnv();
+  process.env.COMBINED_COURSES_SQL = 'SELECT * FROM no_such_table';
+  await assert.rejects(fetchAll(), (err) => err.statusCode === 502 && /no_such_table/.test(err.message));
+  clearEnv();
+});
+
+test('programme labels', () => {
+  assert.strictEqual(combinedDb.programmeLabel({ degree: 'ME', programName: 'Software Engineering' }), 'M.E. Software Engineering');
+  assert.strictEqual(combinedDb.programmeLabel({ degree: 'MTECH', programName: 'IT', programSpecialization: 'AI' }), 'M.Tech. IT (AI)');
+  assert.strictEqual(combinedDb.programmeLabel({ specialization: 'Given' }), 'Given');
 });
 
 test('isConfigured honours COMBINED_PG_URL', () => {
@@ -77,4 +81,19 @@ test('isConfigured honours COMBINED_PG_URL', () => {
   process.env.COMBINED_PG_URL = 'postgres://u:p@localhost:5432/db';
   assert.strictEqual(combinedDb.isConfigured(), true);
   if (prev === undefined) delete process.env.COMBINED_PG_URL; else process.env.COMBINED_PG_URL = prev;
+});
+
+test('auto-generate keeps a shared course off the days of every programme that takes it', async () => {
+  clearEnv();
+  const { generateTimetable } = require('../utils/timetableGenerator');
+  const courses = (await fetchAll()).map((c) => ({ ...c, examType: 'Regular' }));
+  const { exams: scheduled, unscheduled } = generateTimetable(courses, { startDate: '2027-01-04', endDate: '2027-01-30' });
+  assert.strictEqual(unscheduled.length, 0);
+  const daysOf = (label) => scheduled
+    .filter((e) => e.specialization.split(' / ').includes(label))
+    .map((e) => e.date.slice(0, 10));
+  for (const label of Object.values(SPEC)) {
+    const days = daysOf(label);
+    assert.strictEqual(new Set(days).size, days.length, `${label} has two exams on one day: ${days}`);
+  }
 });
