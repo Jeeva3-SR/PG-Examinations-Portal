@@ -50,7 +50,10 @@ let pgPool = null;
  *   main_app_course_assignment  — who teaches which course to which batch this term
  *   main_app_course             — course_code (PK) + title; elective placeholders skipped
  *   main_app_programbatch       — batch -> programme
- *   main_app_program            — name (department) + specialization + level (UG/PG)
+ *   main_app_program            — degree + name + specialization (shown as the portal's
+ *                                 specialization, e.g. "M.E. Computer Science and Engineering
+ *                                 (Big Data Analytics)") and level (UG/PG). All programmes
+ *                                 belong to this department (DEPARTMENT_NAME).
  *   main_app_semester / main_app_academicyear — the term
  *   main_app_student_profile + main_app_admissionbatch — active students of that programme,
  *                                 section and semester (the head count)
@@ -59,9 +62,10 @@ let pgPool = null;
 const DEFAULT_PG_SQL = `
 SELECT c.course_code                       AS "courseCode",
        c.title                             AS "courseName",
-       p.specialization                    AS "specialization",
-       p.code                              AS "programName",
-       p.name                              AS "department",
+       p.specialization                    AS "programSpecialization",
+       p.name                              AS "programName",
+       p.degree                            AS "degree",
+       p.code                              AS "programCode",
        p.level                             AS "level",
        s.semester_number                   AS "semester",
        pb.batch_name                       AS "batchName",
@@ -162,6 +166,18 @@ function mapCourse(doc, fields = DEFAULT_FIELDS) {
 
 const isoDate = (d) => d.toISOString().slice(0, 10);
 
+const DEGREE_LABELS = { ME: 'M.E.', MTECH: 'M.Tech.', 'M.TECH': 'M.Tech.', BE: 'B.E.', BTECH: 'B.Tech.', MCA: 'M.C.A.', MSC: 'M.Sc.' };
+// "ME" + "Computer Science and Engineering" + "Big Data Analytics"
+//   -> "M.E. Computer Science and Engineering (Big Data Analytics)"
+function programmeLabel(row) {
+  if (!row.programName && !row.degree) return String(row.specialization || '').trim();
+  const degreeKey = String(row.degree || '').trim().toUpperCase();
+  const degree = DEGREE_LABELS[degreeKey] || String(row.degree || '').trim();
+  const name = [degree, String(row.programName || '').trim()].filter(Boolean).join(' ');
+  const spec = String(row.programSpecialization || '').trim();
+  return spec ? `${name} (${spec})` : name;
+}
+
 // One portal course per course code: sum the head count over batches/programmes, and
 // join the specializations when a course is taught to more than one programme.
 function mergeByCourse(rows) {
@@ -169,7 +185,7 @@ function mergeByCourse(rows) {
   rows.forEach((row) => {
     const code = String(row.courseCode || '').trim().toUpperCase();
     if (!code) return;
-    const spec = String(row.specialization || row.programName || '').trim();
+    const spec = programmeLabel(row);
     const prev = byCode.get(code);
     if (!prev) {
       byCode.set(code, { ...row, courseCode: code, specs: new Set(spec ? [spec] : []), studentCount: Number(row.studentCount) || 0 });
@@ -178,11 +194,22 @@ function mergeByCourse(rows) {
       prev.studentCount += Number(row.studentCount) || 0;
     }
   });
-  return [...byCode.values()].map(({ specs, ...row }) => ({ ...row, specialization: [...specs].sort().join(' / ') }));
+  // Every programme in the timetable module belongs to this department (same default as the
+  // ACoE letters); the programme itself is carried in the specialization.
+  const department = String(process.env.DEPARTMENT_NAME || '').trim() || 'Computer Science and Engineering';
+  return [...byCode.values()].map(({ specs, ...row }) => ({
+    ...row,
+    specialization: [...specs].sort().join(' / '),
+    department,
+  }));
 }
 
+// serve:memory injects an in-memory PostgreSQL (dev/timetable-postgres/demoPool.js) here.
+let injectedPool = null;
+function setPgPool(pool) { injectedPool = pool; }
+
 async function fetchFromPostgres(config, { client } = {}) {
-  let db = client;
+  let db = client || injectedPool;
   if (!db) {
     if (!pgPool) {
       const { Pool } = require('pg');
@@ -222,4 +249,4 @@ async function fetchCombinedCourses() {
   return docs.map((doc) => mapCourse(doc, config.fields)).filter(Boolean);
 }
 
-module.exports = { isConfigured, fetchCombinedCourses, fetchFromPostgres, mergeByCourse, mapCourse, getConfig, DEFAULT_PG_SQL };
+module.exports = { isConfigured, fetchCombinedCourses, fetchFromPostgres, setPgPool, programmeLabel, mergeByCourse, mapCourse, getConfig, DEFAULT_PG_SQL };

@@ -32,7 +32,13 @@ const weekdayName = (key) =>
 
 // Exams are grouped by specialization (exams have no semester field, so grouping by
 // semester as well would let a new course land on the same day as an existing exam).
-const groupKeyOf = (course) => String(course.specialization || 'General').trim().toLowerCase();
+// A course shared by several programmes (e.g. from the timetable module, "A / B") belongs to
+// every one of those groups, so it is kept off the days of all of them.
+const groupKeysOf = (course) => {
+  const keys = String(course.specialization || 'General').split(' / ')
+    .map((part) => part.trim().toLowerCase()).filter(Boolean);
+  return keys.length ? [...new Set(keys)] : ['general'];
+};
 
 const daysBetween = (a, b) => Math.round((dayKeyToDate(b) - dayKeyToDate(a)) / DAY_MS);
 
@@ -96,31 +102,33 @@ function generateTimetable(courses = [], options = {}) {
       if (!dayKey) return;
       const slotId = `${dayKey}|${exam.session}`;
       slotLoad.set(slotId, (slotLoad.get(slotId) || 0) + (Number(exam.studentCount) || 0));
-      markGroupDay(groupKeyOf(exam), dayKey);
+      groupKeysOf(exam).forEach((key) => markGroupDay(key, dayKey));
       if ((exam.examType || 'Regular') === 'Regular') {
         regularSlotByCourse.set(String(exam.courseCode).toUpperCase(), { dayKey, session: exam.session });
       }
     });
 
-  const groupFits = (groupKey, dayKey) => {
+  const groupFits = (groupKeys, dayKey) => groupKeys.every((groupKey) => {
     const days = groupDays.get(groupKey);
     if (!days) return true;
     for (const used of days) {
       if (Math.abs(daysBetween(used, dayKey)) < gap) return false;
     }
     return true;
-  };
+  });
 
   const capacityFits = (slotId, count) => !slotCap || (slotLoad.get(slotId) || 0) + count <= slotCap;
 
   // Regular papers first (they anchor arrear papers), then bigger groups first,
   // then larger classes first so they get the earliest slots.
   const groupSizes = new Map();
-  courses.forEach((c) => groupSizes.set(groupKeyOf(c), (groupSizes.get(groupKeyOf(c)) || 0) + 1));
+  courses.forEach((c) => groupKeysOf(c).forEach((key) => groupSizes.set(key, (groupSizes.get(key) || 0) + 1)));
+  // Courses shared by more programmes are the hardest to place, so they go first.
+  const weightOf = (c) => groupKeysOf(c).reduce((sum, key) => sum + groupSizes.get(key), 0);
   const typeRank = (t) => (t === 'Regular' ? 0 : 1);
   const ordered = [...courses].sort((a, b) =>
     typeRank(a.examType || 'Regular') - typeRank(b.examType || 'Regular')
-    || (groupSizes.get(groupKeyOf(b)) - groupSizes.get(groupKeyOf(a)))
+    || (weightOf(b) - weightOf(a))
     || ((Number(b.studentCount) || 0) - (Number(a.studentCount) || 0))
     || String(a.courseCode).localeCompare(String(b.courseCode)));
 
@@ -131,7 +139,7 @@ function generateTimetable(courses = [], options = {}) {
     const slotId = `${slot.dayKey}|${slot.session}`;
     const count = Number(course.studentCount) || 0;
     slotLoad.set(slotId, (slotLoad.get(slotId) || 0) + count);
-    markGroupDay(groupKeyOf(course), slot.dayKey);
+    groupKeysOf(course).forEach((key) => markGroupDay(key, slot.dayKey));
     const examType = course.examType || 'Regular';
     if (examType === 'Regular') {
       regularSlotByCourse.set(String(course.courseCode).toUpperCase(), slot);
@@ -154,7 +162,7 @@ function generateTimetable(courses = [], options = {}) {
 
   ordered.forEach((course) => {
     const examType = course.examType || 'Regular';
-    const groupKey = groupKeyOf(course);
+    const groupKeys = groupKeysOf(course);
     const count = Number(course.studentCount) || 0;
 
     if (examType !== 'Regular' && arrearWithRegular) {
@@ -169,7 +177,7 @@ function generateTimetable(courses = [], options = {}) {
     }
 
     const slot = slots.find((candidate) =>
-      groupFits(groupKey, candidate.dayKey)
+      groupFits(groupKeys, candidate.dayKey)
       && capacityFits(`${candidate.dayKey}|${candidate.session}`, count));
 
     if (slot) {
