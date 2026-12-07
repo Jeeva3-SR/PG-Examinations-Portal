@@ -153,16 +153,26 @@ exports.getFacultyById = async (req, res) => {
 exports.addFaculty = async (req, res) => {
   // Profiles created by the admin ahead of registration (the person registers later
   // with the same facultyId + email). facultyId was never copied, so this always failed.
-  const facultyId = String(req.body.facultyId || req.body.employeeId || '').trim();
-  if (!facultyId || !req.body.name) return res.status(400).json({ message: 'facultyId and name are required' });
-  if (await Faculty.exists({ facultyId })) return res.status(409).json({ message: `Faculty ${facultyId} already exists` });
+  const { idMatcher, isValidEmail } = require('../utils/ids');
+  const rawId = req.body.facultyId ?? req.body.employeeId;
+  if (typeof rawId !== 'string' || !rawId.trim() || typeof req.body.name !== 'string' || !req.body.name.trim()) {
+    return res.status(400).json({ message: 'facultyId and name are required (as text)' });
+  }
+  const facultyId = rawId.trim();
+  if (!isValidEmail(req.body.email)) return res.status(400).json({ message: 'A valid email is required' });
+  const email = req.body.email.trim().toLowerCase();
+  // IDs match ignoring case; one email per profile (sign-up approval matches by email)
+  const sameId = await Faculty.findOne({ facultyId: idMatcher(facultyId) }, 'facultyId').lean();
+  if (sameId) return res.status(409).json({ message: `Faculty ${sameId.facultyId} already exists` });
+  const sameEmail = await Faculty.findOne({ email: idMatcher(email) }, 'facultyId').lean();
+  if (sameEmail) return res.status(409).json({ message: `Email already used by faculty ${sameEmail.facultyId}` });
   const faculty = new Faculty({
     facultyId,
     roles: ['faculty'],
     name: req.body.name,
     employeeId: req.body.employeeId,
     department: req.body.department,
-    email: req.body.email,
+    email,
     phone: req.body.phone,
     specialization: req.body.specialization,
     isAvailable: req.body.isAvailable,

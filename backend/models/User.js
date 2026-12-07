@@ -33,6 +33,13 @@ const userSchema = new mongoose.Schema({
     type: Boolean,
     default: true // 🛡️ Added this so your auth middleware won't reject users
   },
+  // 'pending' = signed up onto a profile with Coordinator/HoD access and waiting for
+  // the admin to approve; 'approved' = normal account (switched off ones use isActive)
+  approvalStatus: {
+    type: String,
+    enum: ['approved', 'pending'],
+    default: 'approved'
+  },
   // Placeholders for your profile patch routes so they don't get ignored by MongoDB
   department: { type: String, trim: true },
   employeeId: { type: String, trim: true },
